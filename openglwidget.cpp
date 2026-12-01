@@ -16,7 +16,7 @@
 //#include "errorlist.h"
 #include "modelloader.h"
 
-OpenGLWidget::OpenGLWidget(GLuint& baseColorTexture, QWidget* const parent) :
+OpenGLWidget::OpenGLWidget(RenderMode& renderMode, GLuint& baseColorTexture, GLuint& baseNormalTexture, GLuint& baseHeightTexture, QWidget* const parent) :
 QOpenGLWidget(parent),
 #if defined(__EMSCRIPTEN__)
 QOpenGLFunctions(),
@@ -32,7 +32,10 @@ deferredCustomFramebuffer(),
 sharedRenderTextures(),
 customDepthTexture(),
 #endif
+renderMode(renderMode),
 baseColorTexture(baseColorTexture),
+baseNormalTexture(baseNormalTexture),
+baseHeightTexture(baseHeightTexture),
 brushShader(),
 brushColorTexture(),
 backFramebuffer(),
@@ -46,7 +49,9 @@ aspectScale(1.0f),
 fovScale(cosf(halfFOV)/sinf(halfFOV)),
 viewPosition{0.0f,0.0f,-distance},
 viewRotation{0.0f,0.0f,0.0f},
+lightPositions{-1.1f,0.0f,0.0f, 1.1f,0.0f,0.0f, 0.0f,0.0f,1.1f/*14.0f,12.0f,14.0f, -14.0f,0.0f,14.0f, -10.0f,18.0f,-14.0f*/},
 transformMatrix{1.0f,0.0f,0.0f,0.0f, 0.0f,1.0f,0.0f,0.0f, 0.0f,0.0f,1.0f,0.0f ,0.0f,0.0f,0.0f,1.0f},
+transformMatrix2{1.0f,0.0f,0.0f,0.0f, 0.0f,1.0f,0.0f,0.0f, 0.0f,0.0f,1.0f,0.0f ,0.0f,0.0f,0.0f,1.0f},
 nearClippingPlane(0.1f),
 farClippingPlane(100.0f),
 //perspectiveMatrix{1.0f / (aspectScale * fovScale),0.0f,0.0f,0.0f,
@@ -135,6 +140,114 @@ cubeTextureCoordinates{0.0001f, 0.3334f,
                        0.6666f, 0.3336f,
                        0.9999f, 0.3336f,
                        0.9999f, 0.6669f},
+cubeNormals{ 0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,1.000000f,0.000000f,
+0.000000f,1.000000f,0.000000f,
+0.000000f,1.000000f,0.000000f,
+1.000000f,-0.000000f,0.000000f,
+1.000000f,-0.000000f,0.000000f,
+1.000000f,-0.000000f,0.000000f,
+0.000000f,-0.000000f,1.000000f,
+0.000000f,-0.000000f,1.000000f,
+0.000000f,-0.000000f,1.000000f,
+- 1.000000f,-0.000000f,-0.000000f,
+- 1.000000f,-0.000000f,-0.000000f,
+- 1.000000f,-0.000000f,-0.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,1.000000f,0.000000f,
+0.000000f,1.000000f,0.000000f,
+0.000000f,1.000000f,0.000000f,
+1.000000f,-0.000000f,0.000000f,
+1.000000f,-0.000000f,0.000000f,
+1.000000f,-0.000000f,0.000000f,
+0.000000f,-0.000000f,1.000000f,
+0.000000f,-0.000000f,1.000000f,
+0.000000f,-0.000000f,1.000000f,
+- 1.000000f,-0.000000f,-0.000000f,
+- 1.000000f,-0.000000f,-0.000000f,
+- 1.000000f,-0.000000f,-0.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f },
+cubeTangents{ -1.000000f,0.000000f,0.000000f,
+-1.000000f,0.000000f,0.000000f,
+-1.000000f,0.000000f,0.000000f,
+1.000000f,0.000000f,0.000001f,
+1.000000f,0.000000f,0.000001f,
+1.000000f,0.000000f,0.000001f,
+0.000000f,-1.000000f,-0.000001f,
+0.000000f,-1.000000f,-0.000001f,
+0.000000f,-1.000000f,-0.000001f,
+-1.000000f,0.000000f,0.000000f,
+-1.000000f,0.000000f,0.000000f,
+-1.000000f,0.000000f,0.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+1.000000f,0.000000f,0.000001f,
+1.000000f,0.000000f,0.000001f,
+1.000000f,0.000000f,0.000001f,
+-1.000000f,0.000000f,0.000000f,
+-1.000000f,0.000000f,0.000000f,
+-1.000000f,0.000000f,0.000000f,
+1.000000f,0.000000f,0.000000f,
+1.000000f,0.000000f,0.000000f,
+1.000000f,0.000000f,0.000000f,
+0.000001f,-1.000000f,-0.000000f,
+0.000001f,-1.000000f,-0.000000f,
+0.000001f,-1.000000f,-0.000000f,
+-1.000000f,0.000000f,-0.000000f,
+-1.000000f,0.000000f,-0.000000f,
+-1.000000f,0.000000f,-0.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+1.000000f,-0.000000f,-0.000000f,
+1.000000f,-0.000000f,-0.000000f,
+1.000000f,-0.000000f,-0.000000f },
+cubeBitangents{ -0.000000f,-0.000000f,-1.000000f,
+- 0.000000f,-0.000000f,-1.000000f,
+- 0.000000f,-0.000000f,-1.000000f,
+0.000001f,0.000000f,-1.000000f,
+0.000001f,0.000000f,-1.000000f,
+0.000001f,0.000000f,-1.000000f,
+0.000000f,0.000001f,-1.000000f,
+0.000000f,0.000001f,-1.000000f,
+0.000000f,0.000001f,-1.000000f,
+- 0.000000f,-1.000000f,0.000000f,
+- 0.000000f,-1.000000f,0.000000f,
+- 0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+- 0.000000f,-0.000000f,-1.000000f,
+- 0.000000f,-0.000000f,-1.000000f,
+- 0.000000f,-0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,0.000000f,-1.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+0.000000f,-1.000000f,0.000000f,
+- 0.000000f,-1.000000f,-0.000000f,
+- 0.000000f,-1.000000f,-0.000000f,
+- 0.000000f,-1.000000f,-0.000000f },
 modelLoader(ModelLoader::GetInstance()),
 modelChanged(false),
 hitPoint(0.0f, 0.0f, 0.0f)
@@ -155,28 +268,72 @@ hitPoint(0.0f, 0.0f, 0.0f)
 
     printf("mousePosition: %f %f\n", mousePosition[0], mousePosition[1]);
 
-    transformMatrix[0] = cosf(-viewRotation[1]);
-    transformMatrix[1] = 0.0f;
-    transformMatrix[2] = sinf(-viewRotation[1]);
-    transformMatrix[3] = viewPosition[0]*cosf(-viewRotation[1])+viewPosition[2]*sinf(-viewRotation[1]);
-    transformMatrix[4] = 0.0f;
-    transformMatrix[5] = 1.0f;
-    transformMatrix[6] = 0.0f;
-    transformMatrix[7] = viewPosition[1];
-    transformMatrix[8] = -sinf(-viewRotation[1]);
-    transformMatrix[9] = 0.0f;
-    transformMatrix[10] = cosf(-viewRotation[1]);
-    transformMatrix[11] = viewPosition[0]*-sinf(-viewRotation[1])+viewPosition[2]*cosf(-viewRotation[1]);
-    transformMatrix[12] = 0.0f;
-    transformMatrix[13] = 0.0f;
-    transformMatrix[14] = 0.0f;
-    transformMatrix[15] = 1.0f;
+    // transformMatrix[0] = cosf(-viewRotation[1]);
+    // transformMatrix[1] = 0.0f;
+    // transformMatrix[2] = sinf(-viewRotation[1]);
+    // transformMatrix[3] = viewPosition[0]*cosf(-viewRotation[1])+viewPosition[2]*sinf(-viewRotation[1]);
+    // transformMatrix[4] = 0.0f;
+    // transformMatrix[5] = 1.0f;
+    // transformMatrix[6] = 0.0f;
+    // transformMatrix[7] = viewPosition[1];
+    // transformMatrix[8] = -sinf(-viewRotation[1]);
+    // transformMatrix[9] = 0.0f;
+    // transformMatrix[10] = cosf(-viewRotation[1]);
+    // transformMatrix[11] = viewPosition[0]*-sinf(-viewRotation[1])+viewPosition[2]*cosf(-viewRotation[1]);
+    // transformMatrix[12] = 0.0f;
+    // transformMatrix[13] = 0.0f;
+    // transformMatrix[14] = 0.0f;
+    // transformMatrix[15] = 1.0f;
+
+    // transformMatrix[0] = cosf(-viewRotation[1]);
+    // transformMatrix[1] = 0.0f;
+    // transformMatrix[2] = -sinf(-viewRotation[1]);
+    // transformMatrix[3] = 0.0f;
+    // transformMatrix[4] = 0.0f;
+    // transformMatrix[5] = 1.0f;
+    // transformMatrix[6] = 0.0f;
+    // transformMatrix[7] = 0.0f;
+    // transformMatrix[8] = sinf(-viewRotation[1]);
+    // transformMatrix[9] = 0.0f;
+    // transformMatrix[10] = cosf(-viewRotation[1]);
+    // transformMatrix[11] = 0.0f;
+    // transformMatrix[12] = viewPosition[0]*cosf(-viewRotation[1])+viewPosition[2]*sinf(-viewRotation[1]);
+    // transformMatrix[13] = viewPosition[1];
+    // transformMatrix[14] = viewPosition[0]*-sinf(-viewRotation[1])+viewPosition[2]*cosf(-viewRotation[1]);
+    // transformMatrix[15] = 1.0f;
+
+    calculateTransformMatrix(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,&transformMatrix[0]);
+
+    printf("beginning transformMatrix\n");
+    for(int counter = 0; counter < 4; counter++){
+        printf("%f %f %f %f\n", transformMatrix[counter*4],transformMatrix[counter*4+1],transformMatrix[counter*4+2],transformMatrix[counter*4+3]);
+    }
 
 #if _DEBUG
     //errorList->AddError("Error: 1", ErrorList::MessageType::Error);
     //errorList->AddError("Warning: 2", ErrorList::MessageType::Warning);
     //errorList->AddError("Message: 3", ErrorList::MessageType::None);
 #endif
+
+    Vector<3> someVector{1.0f,0.0f,2.0f};
+    Vector<3> someOtherVector{2.0f,4.0f,3.0f};
+
+    Vector resultVector = someVector * someOtherVector;
+
+    Matrix<4> someMatrix{1.0f,2.0f,3.0f,4.0f,5.0f,6.0f,7.0f,8.0f,9.0f,10.0f,11.0f,12.0f,13.0f,14.0f,15.0f,16.0f};
+    Matrix<4> otherMatrix{2.0f,0.0f,0.0f,6.0f,0.0f,2.0f,0.0f,0.0f,0.0f,0.0f,2.0f,0.0f,0.0f,0.0f,0.0f,2.0f};
+
+    Matrix resultMatrix = someMatrix * otherMatrix;
+
+    Vector<4> fourElementsVector{16.0f,4.0f,8.0f,1.0f};
+    Vector<4> fourElementsResultVector = otherMatrix * fourElementsVector;
+
+    printf("fourElementsResultVector: %f %f %f %f\n", fourElementsResultVector[0],fourElementsResultVector[1],fourElementsResultVector[2],fourElementsResultVector[3]);
+
+    Vector<3> threeElementsVector{5.0f,25.0f,6.0f};
+    Vector threeElementsResultVector = otherMatrix * threeElementsVector;
+
+    printf("threeElementsResultVector: %f %f %f\n", threeElementsResultVector[0],threeElementsResultVector[1],threeElementsResultVector[2]);
 
     printf("openGLWidget constructed\n");
 }
@@ -200,7 +357,7 @@ void OpenGLWidget::OnDrawChanged(const QPointF mousePosition){
 void OpenGLWidget::OnBrushChanged(const QImage& brushTexture){
     makeCurrent();
     brushShader.UseProgram();
-    glActiveTexture(GL_TEXTURE1);
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, brushColorTexture);
     QImage newBrushTexture = brushTexture.mirrored(false, true);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -213,45 +370,47 @@ void OpenGLWidget::OnBrushChanged(const QImage& brushTexture){
     //brushShader.ChangeUniform(1, nullptr, 1, GL_FALSE);
 }
 
-void OpenGLWidget::initializeGL(){
+void OpenGLWidget::initializeGL() {
     initializeOpenGLFunctions();
     glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
 
     printf("initializeGL\n");
 
-#if 0
-    // basic model renderer
+    const int textureSize = 512;
+
+    //#if 0
+        // basic model renderer
     const char* vertexShaderSource = "#version 300 es\n"
-                                     "precision highp float;\n"
-                                     "in vec3 iPosition;\n"
-                                     "in vec2 iTextureCoordinates;\n"
-                                     "uniform mat4 viewMatrix;\n"
-                                     "uniform mat4 perspectiveMatrix;\n"
-                                     "out vec2 oTextureCoordinates;\n"
-                                     "void main(){\n"
-                                            "oTextureCoordinates = iTextureCoordinates;\n"
-                                            "vec4 position = vec4(iPosition, 1.0) * viewMatrix * perspectiveMatrix;\n"
-                                            "gl_Position = position;\n"
-                                     "}";
+        "precision highp float;\n"
+        "in vec3 iPosition;\n"
+        "in vec2 iTextureCoordinates;\n"
+        "uniform mat4 viewMatrix;\n"
+        "uniform mat4 perspectiveMatrix;\n"
+        "out vec2 oTextureCoordinates;\n"
+        "void main(){\n"
+        "oTextureCoordinates = iTextureCoordinates;\n"
+        "vec4 position = viewMatrix * vec4(iPosition, 1.0) * perspectiveMatrix;\n"
+        "gl_Position = position;\n"
+        "}";
 
     const char* fragmentShaderSource = "#version 300 es\n"
-                                       "precision highp float;\n"
-                                       "in vec2 oTextureCoordinates;\n"
-                                       "uniform sampler2D baseColorTexture;\n"
-                                       "out vec4 fragColor;\n"
-                                       "void main(){\n"
-                                            "vec4 color = texture(baseColorTexture, oTextureCoordinates);\n"
-                                            "fragColor = color;\n"
-                                            //"fragColor = vec4(1.0,0.0,0.0,1.0);\n"
-                                       "}";
+        "precision highp float;\n"
+        "in vec2 oTextureCoordinates;\n"
+        "uniform sampler2D baseColorTexture;\n"
+        "out vec4 fragColor;\n"
+        "void main(){\n"
+        "vec4 color = texture(baseColorTexture, oTextureCoordinates);\n"
+        "fragColor = color;\n"
+        //"fragColor = vec4(1.0,0.0,0.0,1.0);\n"
+        "}";
 
     defaultShader.InitializeGLFunctions(context());
     defaultShader.CreateProgram(vertexShaderSource, fragmentShaderSource);
     defaultShader.UseProgram();
-    defaultShader.AddAttribute(&triangle[0], 9, "iPosition", 3);
+    // defaultShader.AddAttribute(&triangle[0], 9, "iPosition", 3);
     defaultShader.AddAttribute(&cubeVertices[0], 108, "iPosition", 3);
 
-    defaultShader.AddAttribute(&triangleTextureCoordinates[0], 6, "iTextureCoordinates", 2);
+    // defaultShader.AddAttribute(&triangleTextureCoordinates[0], 6, "iTextureCoordinates", 2);
     defaultShader.AddAttribute(&cubeTextureCoordinates[0], 72, "iTextureCoordinates", 2);
 
     glGenTextures(1, &baseColorTexture);
@@ -261,16 +420,14 @@ void OpenGLWidget::initializeGL(){
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-    // this is for testing this currently leaks memory
-    unsigned char* data = new unsigned char[4*512*512*sizeof(unsigned char)];
-    for(int counter = 0; counter < 4*512*512; counter+=4){
+    std::vector<unsigned char> data(4 * textureSize * textureSize);
+    for (int counter = 0; counter < 4 * 512 * 512; counter += 4) {
         data[counter] = (unsigned char)0.0f;
-        data[counter+1] = (unsigned char)0.0f;
-        data[counter+2] = (unsigned char)255.0f;
-        data[counter+3] = (unsigned char)255.0f;
+        data[counter + 1] = (unsigned char)0.0f;
+        data[counter + 2] = (unsigned char)255.0f;
+        data[counter + 3] = (unsigned char)255.0f;
     }
 
-    const int textureSize = 512;
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, textureSize, textureSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, &data[0]);
 
     defaultShader.AddUniform(nullptr, 1, "baseColorTexture", GL_FALSE);
@@ -278,36 +435,72 @@ void OpenGLWidget::initializeGL(){
     defaultShader.AddUniform(&perspectiveMatrix[0], 16, "perspectiveMatrix", GL_FALSE);
     defaultShader.AddUniform(&transformMatrix[16], 16, "viewMatrix", GL_FALSE);
     // basic model renderer end
-#else
+//#else
     // deferred rendering shader
+    printf("DeferredObjectShader\n");
     const char* deferredObjectVertexShaderSource = "#version 300 es\n"
         "precision highp float;\n"
         "in vec3 position;\n"
         "in vec2 textureCoordinate;\n"
+        "in vec3 normal;\n"
+        "in vec3 tangent;\n"
+        "in vec3 bitangent;\n"
         "out vec4 aPosition;\n"
         "out vec2 aTextureCoordinate;\n"
+        "out mat3 tbnMatrix;\n"
         "uniform mat4 modelMatrix;\n"
         "uniform mat4 viewMatrix;\n"
         "uniform mat4 perspectiveMatrix;\n"
         "void main(){\n"
-            "aPosition = modelMatrix * vec4(position, 1.0);\n"
-            "aTextureCoordinate = textureCoordinate;\n"
-            "vec4 transformedPosition =  aPosition * viewMatrix * perspectiveMatrix;\n"
-            "gl_Position = transformedPosition;\n"
+        // "aPosition = (modelMatrix * vec4(position, 1.0)) * viewMatrix;\n"
+        "aPosition = viewMatrix * modelMatrix * vec4(position,1.0);\n"
+        "aTextureCoordinate = textureCoordinate;\n"
+        "vec4 transformedPosition =  aPosition * perspectiveMatrix;\n"
+        "mat3 normalMatrix = mat3(viewMatrix * modelMatrix);\n"
+        "mat3 objectToViewSpaceMatrix = transpose(inverse(mat3(normalMatrix)));\n"
+        "vec3 viewSpaceNormal = normalize(objectToViewSpaceMatrix * normal);\n"
+        "vec3 viewSpaceTangent = normalize(normalMatrix * tangent);\n"
+        "vec3 viewSpaceBitangent = normalize(normalMatrix * bitangent);\n"
+        "tbnMatrix = mat3(viewSpaceTangent, viewSpaceBitangent, viewSpaceNormal);\n"
+        "gl_Position = transformedPosition;\n"
         "}";
 
     const char* deferredObjectFragmentShaderSource = "#version 300 es\n"
         "precision highp float;\n"
         "layout(location = 0)out vec4 albedoColor;\n"
         "layout(location = 1)out vec4 positionColor;\n"
-        //"layout(location = 2)normalTexture;\n"
+        "layout(location = 2)out vec4 normalColor;\n"
+        // "layout(location = 3)out vec4 heightColor;\n"
         "in vec4 aPosition;\n"
         "in vec2 aTextureCoordinate;\n"
+        "in mat3 tbnMatrix;\n"
         "uniform sampler2D albedoTexture;\n"
-        //"uniform sampler2D normalTexture;\n"
+        "uniform sampler2D normalTexture;\n"
+        "uniform sampler2D heightTexture;\n"
         "void main(){\n"
-            "albedoColor = texture(albedoTexture, aTextureCoordinate);\n"
-            "positionColor = vec4(aPosition.xyz, 1.0);\n"
+        "float heightColor = texture(heightTexture, aTextureCoordinate).r;\n"
+        "float beforeHeight = heightColor;\n"
+        "vec2 currentTextureCoordinate = aTextureCoordinate;\n"
+        "vec2 beforeTextureCoordinate = aTextureCoordinate;\n"
+        "vec4 viewDirection = normalize(-aPosition);\n"
+        "vec2 forwardTextureCoordinate = vec2(viewDirection.x/viewDirection.z, viewDirection.y/viewDirection.z);\n"
+        "float currentHeight = 1.0;\n"
+        "for(int counter = 0; counter < 20; counter++){\n"
+            "if(heightColor >= currentHeight){\n"
+                "break;"
+            "}\n"
+            "currentHeight -= 0.01;\n"
+            "beforeTextureCoordinate = currentTextureCoordinate;\n"
+            "currentTextureCoordinate -= forwardTextureCoordinate * 0.01;\n"
+            "beforeHeight = heightColor;\n"
+            "heightColor = texture(heightTexture, currentTextureCoordinate).r;\n"
+        "}\n"
+        "float weight = heightColor == beforeHeight ? 1.0 : heightColor / (heightColor - beforeHeight);\n"
+        "vec2 finalTextureCoordinates = currentTextureCoordinate * (1.0-weight) + beforeTextureCoordinate * weight;\n"
+        "albedoColor = vec4(texture(albedoTexture, currentTextureCoordinate).rgb, 1.0);\n"
+        "positionColor = vec4(aPosition.xyz, 1.0);\n"
+        "vec3 worldNormal = texture(normalTexture, currentTextureCoordinate).rgb * 2.0 - 1.0;\n"
+        "normalColor = vec4(normalize(tbnMatrix * worldNormal),1.0);\n"
         "}";
 
     deferredObjectShader.InitializeGLFunctions(context());
@@ -315,6 +508,9 @@ void OpenGLWidget::initializeGL(){
     deferredObjectShader.UseProgram();
     deferredObjectShader.AddAttribute(&cubeVertices[0], 108, "position", 3);
     deferredObjectShader.AddAttribute(&cubeTextureCoordinates[0], 72, "textureCoordinate", 2);
+    deferredObjectShader.AddAttribute(&cubeNormals[0], 108, "normal", 3);
+    deferredObjectShader.AddAttribute(&cubeTangents[0], 108, "tangent", 3);
+    deferredObjectShader.AddAttribute(&cubeBitangents[0], 108, "bitangent", 3);
 
     const float modelMatrix[16] = { 1.0f,0.0f,0.0f,0.0f, 0.0f,1.0f,0.0f,0.0f, 0.0f,0.0f,1.0f,0.0f, 0.0f,0.0f,0.0f,1.0f };
     deferredObjectShader.AddUniform(&modelMatrix[0], 16, "modelMatrix", GL_FALSE);
@@ -323,36 +519,78 @@ void OpenGLWidget::initializeGL(){
     printf("albedoTexture\n");
     deferredObjectShader.AddUniform(nullptr, 1, "albedoTexture", GL_FALSE);
     glGenTextures(1, &baseColorTexture);
-    printf("openglwidget baseColorTexture: %i\n", baseColorTexture);
+    printf("deferredObjectShader baseColorTexture: %i\n", baseColorTexture);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, baseColorTexture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-    // this is for testing this currently leaks memory
-    unsigned char* data = new unsigned char[4 * 512 * 512 * sizeof(unsigned char)];
-    for (int counter = 0; counter < 4 * 512 * 512; counter += 4) {
-        data[counter] = (unsigned char)0.0f;
-        data[counter + 1] = (unsigned char)0.0f;
-        data[counter + 2] = (unsigned char)255.0f;
-        data[counter + 3] = (unsigned char)255.0f;
+    //std::vector<unsigned char> data;
+    //data.reserve(4 * textureSize * textureSize);
+    //for (int counter = 0; counter < 4 * 512 * 512; counter += 4) {
+    //    data.push_back((unsigned char)0.0f);
+    //    data.push_back((unsigned char)0.0f);
+    //    data.push_back((unsigned char)255.0f);
+    //    data.push_back((unsigned char)255.0f);
+    //}
+
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, textureSize, textureSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, &data[0]);
+
+    printf("normalTexture\n");
+    deferredObjectShader.AddUniform(nullptr, 1, "normalTexture", GL_FALSE);
+    glGenTextures(1, &baseNormalTexture);
+    printf("deferredObjectShader baseNormalTexture: %i\n", baseNormalTexture);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, baseNormalTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    std::vector<unsigned char> defaultNormalTexture;
+    defaultNormalTexture.reserve(4 * textureSize * textureSize);
+    for (int counter = 0; counter < 4 * textureSize * textureSize; counter += 4) {
+        defaultNormalTexture.push_back((unsigned char)128.0f);
+        defaultNormalTexture.push_back((unsigned char)128.0f);
+        defaultNormalTexture.push_back((unsigned char)255.0f);
+        defaultNormalTexture.push_back((unsigned char)255.0f);
     }
 
-    const int textureSize = 512;
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, textureSize, textureSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, &data[0]);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, textureSize, textureSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, &defaultNormalTexture[0]);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    printf("Height Texture\n");
+    deferredObjectShader.AddUniform(nullptr, 1, "heightTexture", GL_FALSE);
+    glGenTextures(1, &baseHeightTexture);
+    printf("deferredObjectShader baseHeightTexture: %i\n", baseHeightTexture);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, baseHeightTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    std::vector<unsigned char> defaultHeightTexture;
+    defaultHeightTexture.reserve(4 * textureSize * textureSize);
+    for (int counter = 0; counter < 4 * textureSize * textureSize; counter += 4) {
+        defaultHeightTexture.push_back((unsigned char)255.0f);
+        defaultHeightTexture.push_back((unsigned char)255.0f);
+        defaultHeightTexture.push_back((unsigned char)255.0f);
+        defaultHeightTexture.push_back((unsigned char)255.0f);
+    }
+
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, textureSize, textureSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, &defaultHeightTexture[0]);
+    glBindTexture(GL_TEXTURE_2D, 0);
 
     glGenFramebuffers(1, &deferredCustomFramebuffer);
     glBindFramebuffer(GL_FRAMEBUFFER, deferredCustomFramebuffer);
-    const GLenum buffers[] = { GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1 };
-    glDrawBuffers(2, &buffers[0]);
+    const GLenum buffers[] = { GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2 };
+    glDrawBuffers(3, &buffers[0]);
     sharedRenderTextures.push_back(deferredObjectShader.AddSharedRenderTexture(width(), height(), sharedRenderTextures.size()));
     sharedRenderTextures.push_back(deferredObjectShader.AddSharedRenderTexture(width(), height(), sharedRenderTextures.size()));
+    sharedRenderTextures.push_back(deferredObjectShader.AddSharedRenderTexture(width(), height(), sharedRenderTextures.size()));
+    // sharedRenderTextures.push_back(deferredObjectShader.AddSharedRenderTexture(width(), height(), sharedRenderTextures.size()));
     customDepthTexture = deferredObjectShader.AddDepthTexture(width(), height());
 
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         printf("framebuffer not complete\n");
-    }
-    else {
+    } else {
         printf("framebuffer completed\n");
     }
 
@@ -374,13 +612,40 @@ void OpenGLWidget::initializeGL(){
     const char* deferredPostProcessingFragmentShaderSource = "#version 300 es\n"
         "precision highp float;\n"
         "in vec2 aTextureCoordinate;\n"
-        "out vec4 fragColor;\n"
         "uniform sampler2D albedoTexture;\n"
         "uniform sampler2D positionTexture;\n"
+        "uniform sampler2D normalTexture;\n"
+        // "uniform sampler2D heightTexture;\n"
+        "uniform vec3 viewSpaceLightPositions[3];\n"
+        "out vec4 fragColor;\n"
+        // light position needs to be in view position calculated on the cpu.
+        //"const vec3 lightPositions[3] = vec3[3]( vec3(0.0,0.0,20.0), vec3(20.0,0.0,10.0), vec3(-20.0,0.0,10.0));\n"
+        // "const vec3 lightPositions[3] = vec3[3]( vec3(14.0,12.0,14.0), vec3(-14.0,0.0,14.0), vec3(-10.0,18.0,-14.0));\n"
         "void main(){\n"
-            "vec4 albedoColor = texture(albedoTexture, aTextureCoordinate);\n"
-            "vec4 positionColor = texture(positionTexture, aTextureCoordinate);\n"
-            "fragColor = albedoColor;\n"
+            "vec3 albedoColor = texture(albedoTexture, aTextureCoordinate).rgb;\n"
+            "vec3 normalColor = normalize(texture(normalTexture, aTextureCoordinate).rgb);\n"
+            "vec3 positionColor = texture(positionTexture, aTextureCoordinate).rgb;\n"
+            // "vec3 heightColor = texture(heightTexture, aTextureCoordinate).rgb;\n"
+            "vec3 totalLighting = albedoColor * 0.1;\n"
+            "vec3 viewDir = normalize(-positionColor);\n"
+            // "vec3 lightFragVector = vec3(0.0,0.0,0.0);\n"
+            "for(int counter = 0; counter < 3; counter++){\n"
+                "vec3 lightFragVector = normalize(viewSpaceLightPositions[counter] - positionColor);\n"
+                // "vec3 lightFragVector = normalize(positionColor - viewSpaceLightPositions[counter]);\n"
+                "float distance = length(viewSpaceLightPositions[counter] - positionColor);\n"
+                "float lightDotNormal = max(dot(normalColor,lightFragVector),0.0);\n"
+                "vec3 diffuse = albedoColor * lightDotNormal;\n"
+                "vec3 specular = vec3(0.0);\n"
+                "if(lightDotNormal > 0.0){\n"
+                    "vec3 halfDir = normalize(viewDir + lightFragVector);\n"
+                    "float spec = pow(max(dot(normalColor, halfDir), 0.0), 16.0);\n"
+                    "specular = vec3(1.0,1.0,1.0) * spec;\n"
+                "}\n"
+                "totalLighting += diffuse + specular;\n"
+                // "totalLighting = positionColor;\n"
+                // "totalLighting = vec3(distance / 5.0);\n"
+            "}\n"
+            "fragColor = vec4(totalLighting,1.0);\n"
         "}";
 
     const float postProcessingQuadVertices[18] = { -1.0f,-1.0f,0.0f, -1.0f,1.0f,0.0f, 1.0f,1.0f,0.0f, -1.0f,-1.0f,0.0f, 1.0f,1.0f,0.0f, 1.0f,-1.0f,0.0f/*-0.5f,-0.5f,0.0f, -0.5f,0.5f,0.0f, 0.5f,0.5f,0.0f, -0.5f,-0.5f,0.0f, 0.5f,0.5f,0.0f, 0.5f,-0.5f,0.0f*/ };
@@ -394,10 +659,48 @@ void OpenGLWidget::initializeGL(){
 
     deferredPostProcessingShader.AddUniform(nullptr, 1, "albedoTexture", GL_FALSE);
     deferredPostProcessingShader.AddUniform(nullptr, 1, "positionTexture", GL_FALSE);
+    deferredPostProcessingShader.AddUniform(nullptr, 1, "normalTexture", GL_FALSE);
+    // deferredPostProcessingShader.AddUniform(nullptr, 1, "heightTexture", GL_FALSE);
+
+    // float viewSpaceLightPositions[9] = { lightPositions[0],lightPositions[1],lightPositions[2], lightPositions[3],lightPositions[4],lightPositions[5], lightPositions[6],lightPositions[7],lightPositions[8]};
+    // viewSpaceLightPositions[0] = transformMatrix[0] * lightPositions[0] + transformMatrix[1] * lightPositions[1] + transformMatrix[2] * lightPositions[2] + transformMatrix[3];
+    // viewSpaceLightPositions[1] = transformMatrix[4] * lightPositions[0] + transformMatrix[5] * lightPositions[1] + transformMatrix[6] * lightPositions[2] + transformMatrix[7];
+    // viewSpaceLightPositions[2] = transformMatrix[8] * lightPositions[0] + transformMatrix[9] * lightPositions[1] + transformMatrix[10] * lightPositions[2] + transformMatrix[11];
+
+    // viewSpaceLightPositions[3] = transformMatrix[0] * lightPositions[3] + transformMatrix[1] * lightPositions[4] + transformMatrix[2] * lightPositions[5] + transformMatrix[3];
+    // viewSpaceLightPositions[4] = transformMatrix[4] * lightPositions[3] + transformMatrix[5] * lightPositions[4] + transformMatrix[6] * lightPositions[5] + transformMatrix[7];
+    // viewSpaceLightPositions[5] = transformMatrix[8] * lightPositions[3] + transformMatrix[9] * lightPositions[4] + transformMatrix[10] * lightPositions[5] + transformMatrix[11];
+
+    // printf("%f = %f * %f + %f * %f + %f * %f\n", viewSpaceLightPositions[3], transformMatrix[0], lightPositions[3], transformMatrix[1], lightPositions[4], transformMatrix[2], lightPositions[5]);
+    // printf("%f = %f * %f + %f * %f + %f * %f\n", viewSpaceLightPositions[4], transformMatrix[3], lightPositions[3], transformMatrix[4], lightPositions[4], transformMatrix[5], lightPositions[5]);
+    // printf("%f = %f * %f + %f * %f + %f * %f\n", viewSpaceLightPositions[5], transformMatrix[6], lightPositions[3], transformMatrix[7], lightPositions[4], transformMatrix[8], lightPositions[5]);
+
+    // viewSpaceLightPositions[6] = transformMatrix[0] * lightPositions[6] + transformMatrix[1] * lightPositions[7] + transformMatrix[2] * lightPositions[8] + transformMatrix[3];
+    // viewSpaceLightPositions[7] = transformMatrix[4] * lightPositions[6] + transformMatrix[5] * lightPositions[7] + transformMatrix[6] * lightPositions[8] + transformMatrix[7];
+    // viewSpaceLightPositions[8] = transformMatrix[8] * lightPositions[6] + transformMatrix[9] * lightPositions[7] + transformMatrix[10] * lightPositions[8] + transformMatrix[11];
+
+    // for(int counter = 0; counter < 4; counter++){
+    //     printf("%f %f %f %f\n", transformMatrix[counter*4],transformMatrix[counter*4+1],transformMatrix[counter*4+2],transformMatrix[counter*4+3]);
+    // }
+    // printf("viewSpaceLightPosition: %f %f %f, %f %f %f, %f %f %f\n", viewSpaceLightPositions[0],viewSpaceLightPositions[1],viewSpaceLightPositions[2], viewSpaceLightPositions[3],viewSpaceLightPositions[4],viewSpaceLightPositions[5],viewSpaceLightPositions[6],viewSpaceLightPositions[7],viewSpaceLightPositions[8]);
+
+    Vector<3> lightPosition1{lightPositions[0],lightPositions[1],lightPositions[2]};
+    Vector viewSpaceLightPosition1 = transformMatrix * lightPosition1;
+
+    Vector<3> lightPosition2{lightPositions[3],lightPositions[4],lightPositions[5]};
+    Vector viewSpaceLightPosition2 = transformMatrix * lightPosition2;
+
+    Vector<3> lightPosition3{lightPositions[6],lightPositions[7],lightPositions[8]};
+    Vector viewSpaceLightPosition3 = transformMatrix * lightPosition3;
+    printf("lightPosition3ViewSPace: %f %f %f\n", viewSpaceLightPosition3.data[0], viewSpaceLightPosition3.data[1], viewSpaceLightPosition3.data[2]);
+
+    const Vector<3> viewSpaceLightPositions[3] = {viewSpaceLightPosition1,viewSpaceLightPosition2,viewSpaceLightPosition3};
+
+    deferredPostProcessingShader.AddUniform(&viewSpaceLightPositions[0].data[0], 3, "viewSpaceLightPositions", GL_FALSE, 3);
 
     glBindVertexArray(0);
     // deferred rendering shader end
-#endif
+//#endif
     // brush rendering
     const char* brushVertexShaderSource = "#version 300 es\n"
                                             "precision highp float;\n"
@@ -442,21 +745,24 @@ void OpenGLWidget::initializeGL(){
 
     glGenFramebuffers(1, &backFramebuffer);
     glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, baseColorTexture);
 
-    // this is for testing this currently leaks memory
-    unsigned char* data2 = new unsigned char[4*512*512*sizeof(unsigned char)];
-    for(int counter = 0; counter < 4*512*512; counter+=4){
-        data2[counter] = (unsigned char)0.0f;
-        data2[counter+1] = (unsigned char)255.0f;
-        data2[counter+2] = (unsigned char)255.0f;
-        data2[counter+3] = (unsigned char)255.0f;
+    std::vector<unsigned char> data2;
+    data2.reserve(4 * textureSize * textureSize);
+    for (int counter = 0; counter < 4 * 512 * 512; counter += 4) {
+        data2.push_back((unsigned char)0.0f);
+        data2.push_back((unsigned char)255.0f);
+        data2.push_back((unsigned char)255.0f);
+        data2.push_back((unsigned char)255.0f);
     }
 
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, textureSize, textureSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, &data2[0]);
 
     glGenTextures(1, &brushColorTexture);
-    glActiveTexture(GL_TEXTURE1);
+    printf("brushColorTextureID: %i\n", brushColorTexture);
+    //glActiveTexture(GL_TEXTURE1);
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, brushColorTexture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -487,15 +793,32 @@ void OpenGLWidget::paintGL(){
         glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
         glViewport(0, 0, 512, 512);
         glEnable(GL_BLEND);
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+        // attach albedo or normal based which to draw to
+        if (renderMode == RenderMode::Albedo || renderMode == RenderMode::PBR) {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, baseColorTexture, 0);
+        }else if(renderMode == RenderMode::Normal) {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, baseNormalTexture, 0);
+        }else if(renderMode == RenderMode::Height){
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, baseHeightTexture, 0);
+        }
+        const GLenum drawBuffers[1] = { GL_COLOR_ATTACHMENT0 };
+        glDrawBuffers(1, &drawBuffers[0]);
 
         brushShader.UseProgram();
         brushShader.BindVAO();
         const float hitPointTemp[2] = {hitPoint.x(), hitPoint.y()};
         printf("OpenGLWidget::paintGL hitPointTemp: %f %f\n", hitPointTemp[0], hitPointTemp[1]);
         brushShader.ChangeUniform(0, &hitPointTemp[0], 2, GL_FALSE);
-        glActiveTexture(GL_TEXTURE1);
+        //glActiveTexture(GL_TEXTURE1);
+        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, brushColorTexture);
+#if defined(__EMSCRIPTEN__)
+        glUniform1i(2, 0);
+#else
+        glUniform1i(0, 0);
+#endif
 
         glDrawArrays(GL_TRIANGLES, 0, 6);
 
@@ -503,7 +826,6 @@ void OpenGLWidget::paintGL(){
         printf("glGetError: %i\n", glError);
 
         glDisable(GL_BLEND);
-        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, 0);
         glBindVertexArray(0);
         mouseDown = false;
@@ -513,94 +835,166 @@ void OpenGLWidget::paintGL(){
     glViewport(0, 0, viewWidth, viewHeight);
 
     if (modelLoader.ModelChanged) {
-#if 0
+//#if 0
         defaultShader.ChangeAttribute(0, modelLoader.GetVertices(), modelLoader.GetVerticesSize(), "iPosition", 3);
         defaultShader.ChangeAttribute(1, modelLoader.GetTextureCoordinates(), modelLoader.GetTextureCoordinatesSize(), "iTextureCoordinates", 2);
-#else
+        //#else
         deferredObjectShader.ChangeAttribute(0, modelLoader.GetVertices(), modelLoader.GetVerticesSize(), "position", 3);
         deferredObjectShader.ChangeAttribute(1, modelLoader.GetTextureCoordinates(), modelLoader.GetTextureCoordinatesSize(), "textureCoordinates", 2);
-#endif
+        deferredObjectShader.ChangeAttribute(2, modelLoader.GetNormals(), modelLoader.GetVerticesSize(), "normal", 3);
+        deferredObjectShader.ChangeAttribute(3, modelLoader.GetTangents(), modelLoader.GetVerticesSize(), "tangent", 3);
+        deferredObjectShader.ChangeAttribute(4, modelLoader.GetBitangents(), modelLoader.GetVerticesSize(), "bitangent", 3);
+//#endif
         modelLoader.ModelChanged = false;
         printf("modelSize: %i\n", modelLoader.ModelSize);
     }
 
-#if 0
+//#if 0
     //printf("----------------------\n");
-    defaultShader.UseProgram();
-    defaultShader.BindVAO();
-    glClearColor(0.0f,0.0f,0.0f,1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (renderMode != RenderMode::PBR) {
+        defaultShader.UseProgram();
+        defaultShader.BindVAO();
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
 
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_BACK);
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
 
-    defaultShader.ChangeUniform(1, &perspectiveMatrix[0], 16, GL_FALSE);
-    defaultShader.ChangeUniform(2, &transformMatrix[0], 16, GL_FALSE);
+        defaultShader.ChangeUniform(1, &perspectiveMatrix[0], 16, GL_FALSE);
+        defaultShader.ChangeUniform(2, &transformMatrix[0], 16, GL_FALSE);
 
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, baseColorTexture);
+        glActiveTexture(GL_TEXTURE0);
+        if (renderMode == RenderMode::Albedo) {
+            glBindTexture(GL_TEXTURE_2D, baseColorTexture);
+            glUniform1i(1,0);
+        } else if (renderMode == RenderMode::Normal) {
+            glBindTexture(GL_TEXTURE_2D, baseNormalTexture);
+            glUniform1i(1,0);
+        } else if (renderMode == RenderMode::Height){
+            glBindTexture(GL_TEXTURE_2D, baseHeightTexture);
+            glUniform1i(1,0);
+        }
 
-    glDrawArrays(GL_TRIANGLES, 0, modelLoader.ModelSize);
-    //glDrawArraysInstanced(GL_TRIANGLES, 0, modelSize, 1);
+        glDrawArrays(GL_TRIANGLES, 0, modelLoader.ModelSize);
+        //glDrawArraysInstanced(GL_TRIANGLES, 0, modelSize, 1);
 
-    glDisable(GL_CULL_FACE);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindVertexArray(0);
-#else
-    // deferred rendering
-    printf("deferredObjectShader\n");
-    glBindFramebuffer(GL_FRAMEBUFFER, deferredCustomFramebuffer);
-    glViewport(0, 0, viewWidth, viewHeight);
+        glDisable(GL_CULL_FACE);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glBindVertexArray(0);
+    } else {
+        //#else
+            // deferred rendering
+        printf("deferredObjectShader\n");
+        glBindFramebuffer(GL_FRAMEBUFFER, deferredCustomFramebuffer);
+        glViewport(0, 0, viewWidth, viewHeight);
 
-    const GLenum buffers[] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-    glDrawBuffers(2, &buffers[0]);
+        const GLenum buffers[] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
+        glDrawBuffers(3, &buffers[0]);
 
-    deferredObjectShader.UseProgram();
-    deferredObjectShader.BindVAO();
+        deferredObjectShader.UseProgram();
+        deferredObjectShader.BindVAO();
 
-    const float identity[16] = { 1.0f,0.0f,0.0f,0.0f, 0.0f,1.0f,0.0f,0.0f, 0.0f,0.0f,1.0f,0.0f, 0.0f,0.0f,0.0f,1.0f };
-    deferredObjectShader.ChangeUniform(0, &identity[0], 16, GL_FALSE);
-    deferredObjectShader.ChangeUniform(1, &transformMatrix[0], 16, GL_FALSE);
-    deferredObjectShader.ChangeUniform(2, &perspectiveMatrix[0], 16, GL_FALSE);
-    //deferredObjectShader.ChangeUniform(3, nullptr, 1, GL_FALSE);
-    
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, baseColorTexture);
-    // this needs a fix, this will probably break when I change the deferred shader
+        const float identity[16] = { 1.0f,0.0f,0.0f,0.0f, 0.0f,1.0f,0.0f,0.0f, 0.0f,0.0f,1.0f,0.0f, 0.0f,0.0f,0.0f,1.0f };
+        deferredObjectShader.ChangeUniform(0, &identity[0], 16, GL_FALSE);
+        deferredObjectShader.ChangeUniform(1, &transformMatrix[0], 16, GL_FALSE);
+        deferredObjectShader.ChangeUniform(2, &perspectiveMatrix[0], 16, GL_FALSE);
+        //deferredObjectShader.ChangeUniform(3, nullptr, 1, GL_FALSE);
+
+        // this needs to be somewhere else but fine for now
+        // float viewSpaceLightPosition1[3] = { lightPositions[0],lightPositions[1],lightPositions[2]};
+        // viewSpaceLightPosition1[0] = transformMatrix[0] * lightPositions[0] + transformMatrix[1] * lightPositions[1] + transformMatrix[2] * lightPositions[2] + transformMatrix[3];
+        // viewSpaceLightPosition1[1] = transformMatrix[4] * lightPositions[0] + transformMatrix[5] * lightPositions[1] + transformMatrix[6] * lightPositions[2] + transformMatrix[7];
+        // viewSpaceLightPosition1[2] = transformMatrix[8] * lightPositions[0] + transformMatrix[9] * lightPositions[1] + transformMatrix[10] * lightPositions[2] + transformMatrix[11];
+
+        // float viewSpaceLightPosition2[3] = { lightPositions[3],lightPositions[4],lightPositions[5]};
+        // viewSpaceLightPosition2[0] = transformMatrix[0] * lightPositions[3] + transformMatrix[1] * lightPositions[4] + transformMatrix[2] * lightPositions[5] + transformMatrix[3];
+        // viewSpaceLightPosition2[1] = transformMatrix[4] * lightPositions[3] + transformMatrix[5] * lightPositions[4] + transformMatrix[6] * lightPositions[5] + transformMatrix[7];
+        // viewSpaceLightPosition2[2] = transformMatrix[8] * lightPositions[3] + transformMatrix[9] * lightPositions[4] + transformMatrix[10] * lightPositions[5] + transformMatrix[11];
+
+        // float viewSpaceLightPosition3[3] = { lightPositions[6],lightPositions[7],lightPositions[8]};
+        // viewSpaceLightPosition3[0] = transformMatrix[0] * lightPositions[6] + transformMatrix[1] * lightPositions[7] + transformMatrix[2] * lightPositions[8] + transformMatrix[3];
+        // viewSpaceLightPosition3[1] = transformMatrix[4] * lightPositions[6] + transformMatrix[5] * lightPositions[7] + transformMatrix[6] * lightPositions[8] + transformMatrix[7];
+        // viewSpaceLightPosition3[2] = transformMatrix[8] * lightPositions[6] + transformMatrix[9] * lightPositions[7] + transformMatrix[10] * lightPositions[8] + transformMatrix[11];
+
+        // printf("viewSpaceLightPositions: %f %f %f\n", viewSpaceLightPosition1[0],viewSpaceLightPosition1[1],viewSpaceLightPosition1[2]);
+
+        // this needs a fix, this will probably break when I change the deferred shader
 #if defined(__EMSCRIPTEN__)
-    glUniform1i(4, 0);
+        glUniform1i(4, 0);
 #else
-    glUniform1i(0, 0);
+        glUniform1i(0, 0);
 #endif
-    deferredObjectShader.BindTextures();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, baseColorTexture);
+        // printf("baseColorTexture: %i\n", baseColorTexture);
 
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-    glEnable(GL_DEPTH_TEST);
-    glDrawArrays(GL_TRIANGLES, 0, modelLoader.ModelSize);
-    glDisable(GL_DEPTH_TEST);
-
-    //printf("deferredPostProcessingShader\n");
-    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
-    glViewport(0, 0, viewWidth, viewHeight);
-    deferredPostProcessingShader.UseProgram();
-    deferredPostProcessingShader.BindVAO();
-
-    deferredPostProcessingShader.BindSharedTextures(sharedRenderTextures);
-
-    glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-
-    glBindVertexArray(0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, 0);
+#if defined(__EMSCRIPTEN__)
+        glUniform1i(5, 1);
+#else
+        glUniform1i(3, 1);
 #endif
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, baseNormalTexture);
+        // printf("baseNormalTexture: %i\n", baseNormalTexture);
+
+#if defined(__EMSCRIPTEN__)
+        glUniform1i(6, 2);
+#else
+        glUniform1i(1, 2);
+#endif
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, baseHeightTexture);
+        // printf("baseHeigthTexture: %i\n", baseHeightTexture);
+
+        deferredObjectShader.BindTextures();
+
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        glEnable(GL_DEPTH_TEST);
+        glDrawArrays(GL_TRIANGLES, 0, modelLoader.ModelSize);
+        glDisable(GL_DEPTH_TEST);
+
+        glBindTexture(GL_TEXTURE_2D, 0);
+
+        //printf("deferredPostProcessingShader\n");
+        glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+        glViewport(0, 0, viewWidth, viewHeight);
+        deferredPostProcessingShader.UseProgram();
+        deferredPostProcessingShader.BindVAO();
+
+        Vector<3> lightPosition1{lightPositions[0],lightPositions[1],lightPositions[2]};
+        Vector viewSpaceLightPosition1 = transformMatrix * lightPosition1;
+
+        Vector<3> lightPosition2{lightPositions[3],lightPositions[4],lightPositions[5]};
+        Vector viewSpaceLightPosition2 = transformMatrix * lightPosition2;
+
+        Vector<3> lightPosition3{lightPositions[6],lightPositions[7],lightPositions[8]};
+        Vector viewSpaceLightPosition3 = transformMatrix * lightPosition3;
+        // printf("transformMatrix\n");
+        // printf("%f %f %f %f\n", transformMatrix[0],transformMatrix[1],transformMatrix[2],transformMatrix[3]);
+        // printf("%f %f %f %f\n", transformMatrix[4],transformMatrix[5],transformMatrix[6],transformMatrix[7]);
+        // printf("%f %f %f %f\n", transformMatrix[8],transformMatrix[9],transformMatrix[10],transformMatrix[11]);
+        // printf("%f %f %f %f\n", transformMatrix[12],transformMatrix[13],transformMatrix[14],transformMatrix[15]);
+
+        deferredPostProcessingShader.ChangeUniform("viewSpaceLightPositions[0]", &viewSpaceLightPosition1[0], 3, GL_FALSE);
+        deferredPostProcessingShader.ChangeUniform("viewSpaceLightPositions[1]", &viewSpaceLightPosition2[0], 3, GL_FALSE);
+        deferredPostProcessingShader.ChangeUniform("viewSpaceLightPositions[2]", &viewSpaceLightPosition3[0], 3, GL_FALSE);
+
+        deferredPostProcessingShader.BindSharedTextures(sharedRenderTextures);
+
+        glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+
+        glBindVertexArray(0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+//#endif
 }
 
 bool OpenGLWidget::event(QEvent* event){
@@ -729,10 +1123,11 @@ bool OpenGLWidget::event(QEvent* event){
 
         return true;
     }else if(event->type() == QEvent::MouseMove){
+        printf("MouseMove\n");
         if(QMouseEvent* const mouseEvent = static_cast<QMouseEvent*>(event)){
             if(mouseEvent->buttons() == Qt::MiddleButton ||
                        (mouseEvent->modifiers() & Qt::ShiftModifier && mouseEvent->buttons() == Qt::LeftButton)){
-//                printf("move MiddleButton\n");
+            //    printf("move MiddleButton\n");
                 const float mousex = 2.0f * (float)mouseEvent->pos().x()/viewWidth - 1.0f;
                 const float mousey = 1.0f - 2.0f * (float)mouseEvent->pos().y()/viewHeight;
 //                printf("mousex: %f mousey: %f\n", mousex, mousey);
@@ -751,7 +1146,7 @@ bool OpenGLWidget::event(QEvent* event){
                 }
                 printf("viewRotation: %f %f\n", viewRotation[0], viewRotation[1]);
 
-                calculateTransformMatrix(0, 0, 0, viewRotation[0], viewRotation[1], viewRotation[2], transformMatrix);
+                calculateTransformMatrix(0.0f, 0.0f, 0.0f, viewRotation[0], viewRotation[1], viewRotation[2], &transformMatrix[0]);
 
 //                printf("moveDirection: %f %f - %f\n", moveDirection[0], mousex, mousePosition[0]);
             }else if(!(mouseEvent->modifiers() & Qt::ShiftModifier) && mouseEvent->buttons() == Qt::LeftButton){
@@ -882,7 +1277,7 @@ bool OpenGLWidget::event(QEvent* event){
             }else if(QPinchGesture* const pinch = static_cast<QPinchGesture*>(gestureEvent->gesture(Qt::PinchGesture))){
                 distance = pinch->totalScaleFactor();
 
-                calculateTransformMatrix(0, 0, 0, viewRotation[0], viewRotation[1], viewRotation[2], transformMatrix);
+                calculateTransformMatrix(0.0f, 0.0f, 0.0f, viewRotation[0], viewRotation[1], viewRotation[2], &transformMatrix[0]);
 
                 printf("pinch distance: %f\n", distance);
                 update();
@@ -907,7 +1302,11 @@ void OpenGLWidget::resizeGL(int w, int h){
 #else
     for (const GLuint& sharedRenderTexture : sharedRenderTextures) {
         glBindTexture(GL_TEXTURE_2D, sharedRenderTexture);
+#if defined(__EMSCRIPTEN__)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, viewWidth, viewHeight, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+#else
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, viewWidth, viewHeight, 0, GL_RGBA, GL_FLOAT, nullptr);
+#endif
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
@@ -1009,7 +1408,7 @@ void OpenGLWidget::wheelEvent(QWheelEvent* event){
         distance += 0.5f;
     }
 
-    calculateTransformMatrix(0, 0, 0, viewRotation[0], viewRotation[1], viewRotation[2], transformMatrix);
+    calculateTransformMatrix(0.0f, 0.0f, 0.0f, viewRotation[0], viewRotation[1], viewRotation[2], &transformMatrix[0]);
 
     printf("distance: %f\n", distance);
     update();
@@ -1018,7 +1417,10 @@ void OpenGLWidget::wheelEvent(QWheelEvent* event){
 
 bool OpenGLWidget::raycast(float mousePosition[2], const float* const mins, const float* const maxs, float& distance) {
     const QMatrix4x4 perspectiveMat = QMatrix4x4(&perspectiveMatrix[0]);
-    const QMatrix4x4 viewMat = QMatrix4x4(&transformMatrix[0]);
+    const QMatrix4x4 viewMat = QMatrix4x4(transformMatrix[0],transformMatrix[4],transformMatrix[8],transformMatrix[12],
+                                            transformMatrix[1],transformMatrix[5],transformMatrix[9],transformMatrix[13],
+                                            transformMatrix[2],transformMatrix[6],transformMatrix[10],transformMatrix[14],
+                                            transformMatrix[3],transformMatrix[7],transformMatrix[11],transformMatrix[15]);
     const QMatrix4x4 invMatrix = QMatrix4x4(perspectiveMat * viewMat).inverted();
     const QVector4D mouseClickPosition(mousePosition[0], mousePosition[1], -1.0f, 1.0f);
     const QVector4D unprojectedMousePositionStartClip = invMatrix.map(mouseClickPosition);
@@ -1068,7 +1470,11 @@ bool OpenGLWidget::raycast(float mousePosition[2], const float triangle[9], cons
     const QMatrix4x4 perspectiveMat = QMatrix4x4(&perspectiveMatrix[0]);
 //    const QMatrix4x4 perspectiveMat = QMatrix4x4(&perspectiveMatrix[0]);
 //    const QMatrix4x4 viewMatrix = QMatrix4x4(&transformMatrix[0]);
-    const QMatrix4x4 viewMat = QMatrix4x4(&transformMatrix[0]);
+    // const QMatrix4x4 viewMat = QMatrix4x4(&transformMatrix[0]);
+    const QMatrix4x4 viewMat = QMatrix4x4(transformMatrix[0],transformMatrix[4],transformMatrix[8],transformMatrix[12],
+                                            transformMatrix[1],transformMatrix[5],transformMatrix[9],transformMatrix[13],
+                                            transformMatrix[2],transformMatrix[6],transformMatrix[10],transformMatrix[14],
+                                            transformMatrix[3],transformMatrix[7],transformMatrix[11],transformMatrix[15]);
 //    const QMatrix4x4 translateMat(&translate[0]);
 //    const QMatrix4x4 rotateyMat(&rotationy[0]);
 //    const QMatrix4x4 viewMatrix = translateMat*rotateyMat;
@@ -1173,20 +1579,45 @@ void OpenGLWidget::calculateTransformMatrix(const float x, const float y, const 
 
     printf("viewPosition: %f %f %f\n", viewPosition[0], viewPosition[1], viewPosition[2]);
 
+    // outTransformMatrix[0] = -rightDirection.x();
+    // outTransformMatrix[1] = -rightDirection.y();
+    // outTransformMatrix[2] = -rightDirection.z();
+    // outTransformMatrix[3] = QVector3D::dotProduct(rightDirection, viewPos);
+    // outTransformMatrix[4] = upDirection.x();
+    // outTransformMatrix[5] = upDirection.y();
+    // outTransformMatrix[6] = upDirection.z();
+    // outTransformMatrix[7] = -QVector3D::dotProduct(upDirection, viewPos);
+    // outTransformMatrix[8] = forwardDirection.x();
+    // outTransformMatrix[9] = forwardDirection.y();
+    // outTransformMatrix[10] = forwardDirection.z();
+    // outTransformMatrix[11] = QVector3D::dotProduct(-forwardDirection, viewPos);
+    // outTransformMatrix[12] = 0.0f;
+    // outTransformMatrix[13] = 0.0f;
+    // outTransformMatrix[14] = 0.0f;
+    // outTransformMatrix[15] = 1.0f;
+
+    // printf("rightDirection: %f %f %f\n", rightDirection.x(), rightDirection.y(), rightDirection.z());
+    // printf("upDirection: %f %f %f\n", upDirection.x(), upDirection.y(), upDirection.z());
+    // printf("forwardDirection: %f %f %f\n", forwardDirection.x(), forwardDirection.y(), forwardDirection.z());
+    // printf("viewPos: %f %f %f\n", viewPos.x(),viewPos.y(),viewPos.z());
+    // printf("newViewPos: %f\n", QVector3D::dotProduct(rightDirection, viewPos));
+    // printf("newViewPos: %f\n", QVector3D::dotProduct(upDirection, viewPos));
+    // printf("newViewPos: %f\n", QVector3D::dotProduct(-forwardDirection, viewPos));
+
     outTransformMatrix[0] = -rightDirection.x();
-    outTransformMatrix[1] = -rightDirection.y();
-    outTransformMatrix[2] = -rightDirection.z();
-    outTransformMatrix[3] = QVector3D::dotProduct(rightDirection, viewPos);
-    outTransformMatrix[4] = upDirection.x();
+    outTransformMatrix[1] = upDirection.x();
+    outTransformMatrix[2] = forwardDirection.x();
+    outTransformMatrix[3] = 0.0f;
+    outTransformMatrix[4] = -rightDirection.y();
     outTransformMatrix[5] = upDirection.y();
-    outTransformMatrix[6] = upDirection.z();
-    outTransformMatrix[7] = -QVector3D::dotProduct(upDirection, viewPos);
-    outTransformMatrix[8] = forwardDirection.x();
-    outTransformMatrix[9] = forwardDirection.y();
+    outTransformMatrix[6] = forwardDirection.y();
+    outTransformMatrix[7] = 0.0f;
+    outTransformMatrix[8] = -rightDirection.z();
+    outTransformMatrix[9] = upDirection.z();
     outTransformMatrix[10] = forwardDirection.z();
-    outTransformMatrix[11] = QVector3D::dotProduct(-forwardDirection, viewPos);
-    outTransformMatrix[12] = 0.0f;
-    outTransformMatrix[13] = 0.0f;
-    outTransformMatrix[14] = 0.0f;
+    outTransformMatrix[11] = 0.0f;
+    outTransformMatrix[12] = -QVector3D::dotProduct(rightDirection, viewPos);
+    outTransformMatrix[13] = -QVector3D::dotProduct(upDirection, viewPos);
+    outTransformMatrix[14] = -QVector3D::dotProduct(forwardDirection, viewPos);
     outTransformMatrix[15] = 1.0f;
 }

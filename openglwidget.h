@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "shader.h"
+#include "enumtypes.h"
 
 #if defined(__EMSCRIPTEN__)
 class OpenGLWidget : public QOpenGLWidget, protected QOpenGLFunctions{
@@ -22,7 +23,7 @@ class OpenGLWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_0{
 #endif
     Q_OBJECT
 public:
-    explicit OpenGLWidget(GLuint& baseColorTexture, QWidget* const parent = nullptr);
+    explicit OpenGLWidget(RenderMode& renderMode, GLuint& baseColorTexture, GLuint& baseNormalTexture, GLuint& baseHeightTexture, QWidget* const parent = nullptr);
     ~OpenGLWidget();
 
     // called when mouse is pressed or held down while in the viewport
@@ -40,6 +41,61 @@ protected:
     //    std::vector<QVector2D> textureCoordinates;
     //    std::vector<QVector3D> normals;
     //};
+
+    template<size_t N>
+    struct Vector{
+        float& operator[](const size_t index){
+            return data[index];
+        }
+
+        Vector<N> operator*(Vector<N>& otherVector){
+            Vector<N> temp{0.0f,0.0f,0.0f};
+            for(int counter = 0; counter < N; counter++){
+                temp[counter] = data[counter] * otherVector[counter];
+            }
+            return temp;
+        }
+
+        float data[N];
+    };
+
+    template<size_t N>
+    struct Matrix{
+        float& operator[](const size_t index){
+            return data[index];
+        }
+
+        Matrix<N> operator*(Matrix<N>& otherMatrix){
+            Matrix<N> tempMatrix{0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f};
+
+            for(int columnCounter = 0; columnCounter < N; columnCounter++){
+                for(int rowCounter = 0; rowCounter < N; rowCounter++){
+                    // printf("index: %i\n", columnCounter*4+rowCounter);
+                    tempMatrix[columnCounter*4+rowCounter] = data[columnCounter*4] * otherMatrix[rowCounter] + data[columnCounter*4+1] * otherMatrix[rowCounter+4] + data[columnCounter*4+2] * otherMatrix[rowCounter+2*4] + data[columnCounter*4+3] * otherMatrix[rowCounter+3*4];
+                }
+            }
+
+            return tempMatrix;
+        }
+
+        template<size_t VecN>
+        Vector<VecN> operator*(Vector<VecN>& otherVector){
+            Vector<VecN> tempVector{0.0f,0.0f,0.0f};
+
+            for(int columnCounter = 0; columnCounter < VecN; columnCounter++){
+                for(int elementCounter = 0; elementCounter < 4; elementCounter++){
+                    if(elementCounter >= VecN){
+                        tempVector[columnCounter] += data[columnCounter+elementCounter*4];
+                    }else{
+                        tempVector[columnCounter] += data[columnCounter+elementCounter*4] * otherVector[elementCounter];
+                    }
+                }
+            }
+            return tempVector;
+        }
+
+        float data[N*N];
+    };
 
     void initializeGL() override;
     void paintGL() override;
@@ -63,16 +119,20 @@ protected:
 
     inline void calculateTransformMatrix(const float x, const float y, const float z, const float rx, const float ry, const float rz, float* outTransformMatrix);
 
-#if 0
+    RenderMode& renderMode;
+
+//#if 0
     Shader defaultShader;                       // the default forward rendering shader
-#else
+//#else
     Shader deferredObjectShader;                // the object phase shader for deferred rendering
     Shader deferredPostProcessingShader;        // the lighting phase shader for deferred rendering
     GLuint deferredCustomFramebuffer;           // the custom framebuffer that deferred rendering uses to render the gbuffers
     std::vector<GLuint> sharedRenderTextures;   // render textures that are shared between shaders
     GLuint customDepthTexture;                  // the depth texture for the deferred render framebuffer
-#endif
-    GLuint& baseColorTexture;                   // the texture that is being drawn
+//#endif
+    GLuint& baseColorTexture;                   // the albedo texture that is being drawn on
+    GLuint& baseNormalTexture;                  // the normal texture that is being drawn on
+    GLuint& baseHeightTexture;
     Shader brushShader;                         // the shader for the brush
     GLuint brushColorTexture;                   // the texture for the brush
     GLuint backFramebuffer;                     // the back buffer that holds the brushColorTexture
@@ -90,13 +150,19 @@ protected:
     float fovScale;
 
     float viewPosition[3];                      // the view position in global space
+    Vector<3> viewPosition2;
     float viewRotation[3];                      // the views rotation
+    Vector<3> viewRotation2;
 
-    float transformMatrix[16];                  // currently just the view matrix
+    float lightPositions[9];
+
+    float transformMatrix2[16];
+    Matrix<16> transformMatrix;                // currently just the view matrix
 
     float nearClippingPlane;
     float farClippingPlane;
     float perspectiveMatrix[16];
+    Matrix<16> perspectiveMatrix2;
 
     // Resources for 3d models of a triangle and a cube
     const float triangle[9];
@@ -104,6 +170,9 @@ protected:
 
     const float cubeVertices[108];
     const float cubeTextureCoordinates[72];
+    const float cubeNormals[108];
+    const float cubeTangents[108];
+    const float cubeBitangents[108];
 
     class ModelLoader& modelLoader; // object that holds and loads models
 

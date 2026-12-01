@@ -16,11 +16,12 @@
 
 #include "openglwidget.h"
 #include "shader.h"
+#include "enumtypes.h"
 
 class GraphicsView : public QGraphicsView{
     Q_OBJECT
 public:
-    explicit GraphicsView(GLuint& baseColorTexture, QWidget* const parent = nullptr);
+    explicit GraphicsView(RenderMode& renderMode, GLuint& baseColorTexture, GLuint& baseNormalTexture, GLuint& baseHeightTexture, QWidget* const parent = nullptr);
     ~GraphicsView(){}
 
     // returns the texture from the ViewportOpenGLWidget that is being drawn on as a QByteArray
@@ -51,7 +52,7 @@ protected:
 #endif
 
     public:
-        explicit ViewportOpenGLWidget(Shader& drawTextureShader, const GLuint& baseColorTexture, const QMatrix4x4 transformMtrix, QWidget* parent = nullptr);
+        explicit ViewportOpenGLWidget(RenderMode& renderMode, Shader& drawTextureShader, const GLuint& baseColorTexture, const GLuint& baseNormalTexture, const GLuint& baseHeightTexture, const QMatrix4x4 transformMtrix, QWidget* parent = nullptr);
         ~ViewportOpenGLWidget(){}
 
         void initializeGL() override;
@@ -68,10 +69,13 @@ protected:
         float ViewHeight;   // the viewports height
         float AspectRatio;  // the viewport aspect ratio
     protected:
+        RenderMode& renderMode;
         // the shader that draws the texture that is being drawn on
         Shader& drawTextureShader;
         // the texture that is being drawn on
         const GLuint& baseColorTexture;
+        const GLuint& baseNormalTexture;
+        const GLuint& baseHeightTexture;
 
         // the transform matrix to transform the texture correctly in the viewport
         QMatrix4x4 transformMatrix;
@@ -81,6 +85,8 @@ protected:
 
     Shader drawTextureShader;
     const GLuint& baseColorTexture;
+    const GLuint& baseNormalTexture;
+    const GLuint& baseHeightTexture;
 
     // the graphics scene of the graphics view
     GraphicsScene* graphicsScene;

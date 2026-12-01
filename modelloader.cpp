@@ -33,18 +33,30 @@ void BvhTree::Initialize(std::vector<float>& modelData) {
 }
 
 void BvhTree::Initialize1(std::vector<float>& modelData) {
+    printf("Initialize1\n");
+    // for(int counter = 0; counter < modelData.size() / 9; counter++){
+    //     printf("triangle %i: %f %f %f / %f %f %f / %f %f %f\n", counter,modelData[counter*9],modelData[counter*9+1],modelData[counter*9+2],
+    //     modelData[counter*9+3],modelData[counter*9+4],modelData[counter*9+5],
+    //     modelData[counter*9+6],modelData[counter*9+7],modelData[counter*9+8]);
+    // }
     std::vector<int> nodeIndexStack;
     nodeIndexStack.push_back(0);
     const int triangleCount = modelData.size() / 9;
-    nodes.reserve(triangleCount);
-    nodes.push_back({});
-    nodes[0].selfIndex = 0;
+    newNodes.reserve(triangleCount);
+    newNodes.push_back({});
+    newNodes[0].parentIndex = -1;
+
+    for(int counter = 0; counter < triangleCount; counter++){
+        newNodes[0].indices.push_back(counter);
+    }
 
     while (!nodeIndexStack.empty()) {
         const int index = nodeIndexStack.back();
         nodeIndexStack.pop_back();
 
-        nodes[index].Insert1(modelData, nodes, nodeIndexStack);
+        // printf("index: %i\n", index);
+        newNodes[index].Insert1(modelData, newNodes[index], newNodes, nodeIndexStack);
+        // printf("newNodesSize: %i\n", newNodes.size());
     }
 }
 
@@ -53,7 +65,7 @@ mins{ std::numeric_limits<float>().max(),std::numeric_limits<float>().max(),std:
 maxs{ -std::numeric_limits<float>().max(),-std::numeric_limits<float>().max(),-std::numeric_limits<float>().max() },
 left(nullptr),
 right(nullptr),
-selfIndex(-1),
+parentIndex(-1),
 leftIndex(-1),
 rightIndex(-1),
 indices{} {
@@ -65,131 +77,81 @@ BvhTree::Node::~Node() {
     delete right;
 }
 
-void BvhTree::Node::Insert1(std::vector<float>& modelData, std::vector<Node>& nodes, std::vector<int>& nodeIndexStack) {
-    if (selfIndex == 0) {
-        const int modelDataSize = modelData.size();
-        for (int index = 0; index < modelDataSize; index += 9) {
-            const float triangle[9] = { modelData[index], modelData[index + 1],modelData[index + 2],
-                                        modelData[index + 3],modelData[index + 4],modelData[index + 5],
-                                        modelData[index + 6],modelData[index + 7],modelData[index + 8] };
+void BvhTree::Node::Insert1(std::vector<float>& modelData, Node& currentNode, std::vector<Node>& nodes, std::vector<int>& nodeIndexStack) {
+    const std::vector<int> currentIndices = currentNode.indices;
+    // printf("currentIndicesSize: %i\n", currentIndices.size());
+    if(currentIndices.size() < 3){
+        // printf("size < 3\n");
+        // for(int counter = 0; counter < currentIndices.size(); counter++){
+        //     printf("triangle %i: %f %f %f / %f %f %f / %f %f %f\n", counter, modelData[counter*9],modelData[counter*9+1],modelData[counter*9+2],
+        //     modelData[counter*9+3],modelData[counter*9+4],modelData[counter*9+5],
+        //     modelData[counter*9+6],modelData[counter*9+7],modelData[counter*9+8]);
+        // }
+        return;
+    }
 
-            for (int counter = 0; counter < 3; counter++) {
-                if (triangle[counter * 3] < mins[0]) {
-                    mins[0] = triangle[counter * 3];
-                }
-                
-                if (triangle[counter * 3] > maxs[0]) {
-                    maxs[0] = triangle[counter * 3];
-                }
+    for(const int& index : currentIndices){
+        const float triangle[9] = {modelData[index*9],modelData[index*9+1],modelData[index*9+2],
+        modelData[index*9+3],modelData[index*9+4],modelData[index*9+5],
+        modelData[index*9+6],modelData[index*9+7],modelData[index*9+8]};
 
-                if (triangle[counter * 3 + 1] < mins[1]) {
-                    mins[1] = triangle[counter * 3 + 1];
-                }
-                
-                if (triangle[counter * 3 + 1] > maxs[1]) {
-                    maxs[1] = triangle[counter * 3 + 1];
-                }
+        for(int counter = 0; counter < 3; counter++){
+            if(mins[counter] > triangle[counter*3]){ mins[counter] = triangle[counter*3]; }
+            if(mins[counter] > triangle[counter*3+1]){ mins[counter] = triangle[counter*3+1]; }
+            if(mins[counter] > triangle[counter*3+2]){ mins[counter] = triangle[counter*3+2]; }
 
-                if (triangle[counter * 3 + 2] < mins[2]) {
-                    mins[2] = triangle[counter * 3 + 2];
-                }
-                
-                if (triangle[counter * 3 + 2] > maxs[2]) {
-                    maxs[2] = triangle[counter * 3 + 2];
-                }
-            }
-
-            indices.emplace_back(index / 9);
-        }
-    } else {
-        for (const int& index : indices) {
-            const float triangle[9] = { modelData[index * 9], modelData[index * 9 + 1],modelData[index * 9 + 2],
-                                        modelData[index * 9 + 3],modelData[index * 9 + 4],modelData[index * 9 + 5],
-                                        modelData[index * 9 + 6],modelData[index * 9 + 7],modelData[index * 9 + 8] };
-
-            for (int counter = 0; counter < 3; counter++) {
-                if (triangle[counter * 3] < mins[0]) {
-                    mins[0] = triangle[counter * 3];
-                }
-
-                if (triangle[counter * 3] > maxs[0]) {
-                    maxs[0] = triangle[counter * 3];
-                }
-
-                if (triangle[counter * 3 + 1] < mins[1]) {
-                    mins[1] = triangle[counter * 3 + 1];
-                }
-
-                if (triangle[counter * 3 + 1] > maxs[1]) {
-                    maxs[1] = triangle[counter * 3 + 1];
-                }
-
-                if (triangle[counter * 3 + 2] < mins[2]) {
-                    mins[2] = triangle[counter * 3 + 2];
-                }
-
-                if (triangle[counter * 3 + 2] > maxs[2]) {
-                    maxs[2] = triangle[counter * 3 + 2];
-                }
-            }
+            if(maxs[counter] < triangle[counter*3]){ maxs[counter] = triangle[counter*3]; }
+            if(maxs[counter] < triangle[counter*3+1]){ maxs[counter] = triangle[counter*3+1]; }
+            if(maxs[counter] < triangle[counter*3+2]){ maxs[counter] = triangle[counter*3+2]; }
         }
     }
 
-    //printf("mins: %f %f %f maxs: %f %f %f\n", mins[0], mins[1], mins[2], maxs[0], maxs[1], maxs[2]);
-    
-    if (indices.size() < 2)
-        return;
+    // printf("mins: %f %f %f\n", mins[0], mins[1], mins[2]);
+    // printf("maxs: %f %f %f\n", maxs[0], maxs[1], maxs[2]);
 
     const int cutAxis = (maxs[0] - mins[0]) > (maxs[1] - mins[1]) ? 0 : (maxs[1] - mins[1] > maxs[2] - mins[2] ? 1 : 2);
-    //printf("cutAxis: %i\n", cutAxis);
 
-    std::sort(indices.begin(), indices.end(), [&modelData, &cutAxis](const int lhs, const int rhs) {
-        const float triangles[9] = { modelData[lhs * 9], modelData[lhs * 9 + 1], modelData[lhs * 9 + 2],
-                        modelData[lhs * 9 + 3], modelData[lhs * 9 + 4], modelData[lhs * 9 + 5],
-                        modelData[lhs * 9 + 6], modelData[lhs * 9 + 7], modelData[lhs * 9 + 8] };
+    std::sort(indices.begin(), indices.end(), [&modelData, cutAxis](const int lhs, const int rhs){
+        const float center1 = (modelData[lhs * 9 + cutAxis] + modelData[lhs * 9 + 3 + cutAxis] + modelData[lhs * 9 + 6 + cutAxis]) / 3.0f;
+        const float center2 = (modelData[rhs * 9 + cutAxis] + modelData[rhs * 9 + 3 + cutAxis] + modelData[rhs * 9 + 6 + cutAxis]) / 3.0f;
 
-        const float center[3] = {(triangles[0] + triangles[3] + triangles[6]) / 3.0f,
-                            (triangles[1] + triangles[4] + triangles[7]) / 3.0f,
-                            (triangles[2] + triangles[5] + triangles[8]) / 3.0f };
-
-        const float triangles2[9] = { modelData[rhs * 9], modelData[rhs * 9 + 1], modelData[rhs * 9 + 2],
-                modelData[rhs * 9 + 3], modelData[rhs * 9 + 4], modelData[rhs * 9 + 5],
-                modelData[rhs * 9 + 6], modelData[rhs * 9 + 7], modelData[rhs * 9 + 8] };
-
-        const float center2[3] = { (triangles2[0] + triangles2[3] + triangles2[6]) / 3.0f,
-                    (triangles2[1] + triangles2[4] + triangles2[7]) / 3.0f,
-                    (triangles2[2] + triangles2[5] + triangles2[8]) / 3.0f };
-
-        return center[cutAxis] < center2[cutAxis];
+        return center1 < center2;
     });
 
     const int indicesSize = indices.size();
     const int halfSize = indicesSize / 2;
 
-    if (leftIndex == -1) {
-        leftIndex = nodes.size();
-        nodeIndexStack.push_back(leftIndex);
-        nodes.emplace_back();
-        nodes[leftIndex].indices.reserve(halfSize);
-    }
+    // printf("indicesSize: %i halfSize: %i\n", indicesSize, halfSize);
 
-    if (rightIndex == -1) {
-        rightIndex = nodes.size();
-        nodeIndexStack.push_back(rightIndex);
-        nodes.emplace_back();
-        nodes[rightIndex].indices.reserve(halfSize);
-    }
+    for(int counter = 0; counter < indicesSize; counter++){
+        if(counter < halfSize){
+            if(leftIndex == -1){
+                leftIndex = nodes.size();
+                nodes.emplace_back();
+                nodeIndexStack.push_back(leftIndex);
+            }
 
-    for (int index = 0; index < indicesSize; index++) {
-        const int indice = indices[index];
-
-        if (index < halfSize) {
-            nodes[leftIndex].indices.emplace_back(indice);
+            // printf("counter: %i\n", counter);
+            nodes[leftIndex].indices.push_back(indices[counter]);
             continue;
         }
 
-        nodes[rightIndex].indices.emplace_back(indice);
+        if(rightIndex == -1){
+            rightIndex = nodes.size();
+            nodes.emplace_back();
+            nodeIndexStack.push_back(rightIndex);
+        }
+
+        nodes[rightIndex].indices.push_back(indices[counter]);
     }
+
+    // printf("leftIndex %i: %i\n", leftIndex, nodes[leftIndex].indices.size());
+    // for(const int& index : nodes[leftIndex].indices){
+    //     printf("%i,", index);
+    // }
+    // printf("\n");
+
+    // printf("rightIndex %i: %i\n", rightIndex, nodes[rightIndex].indices.size());
 }
 
 void BvhTree::Node::Insert(const int index, const float triangle[9]) {
@@ -693,7 +655,7 @@ void ModelLoader::LoadModel(QTextStream& modelFileText) {
 
     if (bvhTree = std::make_shared<BvhTree>()) {
         bvhTree->Initialize(customModelVertices);
-        //bvhTree.Initialize1(customModelVertices);
+        bvhTree->Initialize1(customModelVertices);
     }
 
     printf("customModelVerticesSize: %zi\n", customModelVertices.size());

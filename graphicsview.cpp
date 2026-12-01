@@ -12,12 +12,14 @@
 
 #include "modelloader.h"
 
-GraphicsView::GraphicsView(GLuint &baseColorTexture, QWidget * const parent) :
+GraphicsView::GraphicsView(RenderMode& renderMode, GLuint& baseColorTexture, GLuint& baseNormalTexture, GLuint& baseHeightTexture, QWidget * const parent) :
 QGraphicsView(parent),
 drawTextureShader(),
 baseColorTexture(baseColorTexture),
+baseNormalTexture(baseNormalTexture),
+baseHeightTexture(baseHeightTexture),
 graphicsScene(new GraphicsScene(this)),
-openGLWidget(new ViewportOpenGLWidget(drawTextureShader, baseColorTexture, QMatrix4x4(transform()), this)),
+openGLWidget(new ViewportOpenGLWidget(renderMode, drawTextureShader, baseColorTexture, baseNormalTexture, baseHeightTexture, QMatrix4x4(transform()), this)),
 modelLoader(ModelLoader::GetInstance()),
 cubeTextureCoordinates{ 0.0001f, 0.3334f,
                        0.3334f, 0.0001f,
@@ -314,7 +316,7 @@ void GraphicsView::viewMoved(int value) {
     horizontalScrollBar()->blockSignals(false);
 }
 
-GraphicsView::ViewportOpenGLWidget::ViewportOpenGLWidget(Shader& drawTextureShader, const GLuint &baseColorTexture, const QMatrix4x4 transformMatrix, QWidget* parent) :
+GraphicsView::ViewportOpenGLWidget::ViewportOpenGLWidget(RenderMode& renderMode, Shader& drawTextureShader, const GLuint& baseColorTexture, const GLuint& baseNormalTexture, const GLuint& baseHeightTexture, const QMatrix4x4 transformMatrix, QWidget* parent) :
 QOpenGLWidget(parent),
 #if defined(__EMSCRIPTEN__)
 QOpenGLFunctions(),
@@ -324,8 +326,11 @@ QOpenGLFunctions_3_0(),
 ViewWidth(0.0f),
 ViewHeight(0.0f),
 AspectRatio(1.0f),
+renderMode(renderMode),
 drawTextureShader(drawTextureShader),
 baseColorTexture(baseColorTexture),
+baseNormalTexture(baseNormalTexture),
+baseHeightTexture(baseHeightTexture),
 transformMatrix(transformMatrix){
 
 }
@@ -398,7 +403,14 @@ void GraphicsView::ViewportOpenGLWidget::paintGL(){
 
     drawTextureShader.ChangeUniform(1, transformMatrix.data(), 16, GL_FALSE);
 
-    glBindTexture(GL_TEXTURE_2D, baseColorTexture);
+    glActiveTexture(GL_TEXTURE0);
+    if (renderMode == RenderMode::PBR || renderMode == RenderMode::Albedo) {
+        glBindTexture(GL_TEXTURE_2D, baseColorTexture);
+    } else if (renderMode == RenderMode::Normal) {
+        glBindTexture(GL_TEXTURE_2D, baseNormalTexture);
+    } else if(renderMode == RenderMode::Height){
+        glBindTexture(GL_TEXTURE_2D, baseHeightTexture);
+    }
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
     glActiveTexture(GL_TEXTURE0);

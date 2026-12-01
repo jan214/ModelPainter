@@ -16,7 +16,7 @@ public:
 
 		void Insert(const int index, const float triangle[9]);
 		void Sort(std::vector<float>& modelData);
-		void Insert1(std::vector<float>& modelData, std::vector<Node>& nodes, std::vector<int>& nodeIndexStack);
+		void Insert1(std::vector<float>& modelData, Node& currentNode, std::vector<Node>& nodes, std::vector<int>& nodeIndexStack);
 
 		float mins[3];
 		float maxs[3];
@@ -24,7 +24,7 @@ public:
 		struct Node* left;
 		struct Node* right;
 
-		int selfIndex;
+		int parentIndex;
 		int leftIndex;
 		int rightIndex;
 
@@ -39,6 +39,7 @@ public:
 
 	Node rootNode;
 	std::vector<Node> nodes;
+	std::vector<Node> newNodes;
 };
 
 struct Mesh {

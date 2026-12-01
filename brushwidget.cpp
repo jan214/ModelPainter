@@ -14,6 +14,7 @@ ColorPicker::ColorPicker(QWidget* parent) :
 QDialog(parent),
 mainLayout(this),
 colorPaletteImage(256, 256, QImage::Format_RGBA8888_Premultiplied),
+normalPaletteImage(256, 256, QImage::Format_RGBA8888_Premultiplied),
 colorPaletteWrapper(this),
 colorSliderWrapper(this),
 colorSliderWrapperLayout(&colorSliderWrapper),
@@ -51,9 +52,33 @@ closeButton("Ok"){
         }
     }
 
+    for (int x = 0; x < 256; x++) {
+        for (int y = 0; y < 256; y++) {
+            float nx = ((float)x-128.0f)/255.0f;
+            float ny = ((float)y-128.0f)/255.0f;
+
+            const float distance = sqrtf(nx * nx + ny * ny);
+            if (distance > 0.5f) {
+                //nx /= distance;
+                //ny /= distance;
+                normalPaletteImage.setPixelColor(x, y, Qt::transparent);
+                continue;
+            }
+
+            const float nz = sqrtf(1.0f - (nx * nx + ny * ny));
+
+            const int r = (nx + 1.0f) * 0.5f * 255;
+            const int g = (ny + 1.0f) * 0.5f * 255;
+            const int b = (nz + 1.0f) * 0.5f * 255;
+
+            normalPaletteImage.setPixelColor(x, y, QColor(r, g, b));
+        }
+    }
+
 
     colorPaletteWrapper.setAlignment(Qt::AlignCenter);
     colorPaletteWrapper.setPixmap(QPixmap::fromImage(colorPaletteImage));
+    //colorPaletteWrapper.setPixmap(QPixmap::fromImage(normalPaletteImage));
     mainLayout.addWidget(&colorPaletteWrapper);
 
     colorPaletteWrapper.installEventFilter(this);
@@ -81,6 +106,14 @@ closeButton("Ok"){
     connect(&closeButton, &QPushButton::clicked, this, &QDialog::close);
 }
 
+void ColorPicker::SetColorPalette() {
+    colorPaletteWrapper.setPixmap(QPixmap::fromImage(colorPaletteImage));
+}
+
+void ColorPicker::SetNormaPalette() {
+    colorPaletteWrapper.setPixmap(QPixmap::fromImage(normalPaletteImage));
+}
+
 bool ColorPicker::eventFilter(QObject* object, QEvent* event){
     if(object == &colorPaletteWrapper){
         if(event->type() == QEvent::MouseMove){
@@ -98,8 +131,8 @@ bool ColorPicker::eventFilter(QObject* object, QEvent* event){
                         close();
                     }
 #endif
-
-                    QColor selectedPixelColor = colorPaletteImage.pixelColor(mousePosition.x(), mousePosition.y());
+                    QImage wrapperPixmap = colorPaletteWrapper.pixmap().toImage();
+                    QColor selectedPixelColor = wrapperPixmap.pixelColor(mousePosition.x(), mousePosition.y());
                     printf("event on color picker: %i %i %i\n", selectedPixelColor.red(), selectedPixelColor.green(), selectedPixelColor.blue());
                     if(selectedPixelColor.alpha() == 0){
                         return true;
@@ -525,8 +558,12 @@ BrushPreviewWidget::~BrushPreviewWidget() {
 
 }
 
-void BrushPreviewWidget::UpdatePreview() {
-    BrushImage = calculateBrushPreview();
+void BrushPreviewWidget::UpdatePreview(const RenderMode renderMode = RenderMode::PBR) {
+    if(renderMode != RenderMode::PBR){
+        BrushImage = calculateBrushNormalPreview();
+    }else{
+        BrushImage = calculateBrushPreview();
+    }
     brushPreview.setPixmap(QPixmap::fromImage(BrushImage));
 }
 
@@ -599,27 +636,73 @@ bool BrushPreviewWidget::eventFilter(QObject* watched, QEvent* event) {
 QImage BrushPreviewWidget::calculateBrushPreview() {
     const int previewSize = 128;
     QImage brushPreview(previewSize, previewSize, QImage::Format_RGBA8888_Premultiplied);
+    QColor fillColor = BrushProperties.Color;
+    fillColor.setAlpha(0);
+    brushPreview.fill(fillColor);
+    QPainter painter(&brushPreview);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setPen(Qt::NoPen);
+    if (fileImage.isNull()) {
+        painter.setBrush(BrushProperties.Color);
+        painter.drawEllipse(previewSize / 2 * (1.0f - BrushProperties.Size), previewSize / 2 * (1.0f - BrushProperties.Size), previewSize * BrushProperties.Size, previewSize * BrushProperties.Size);
+    } else {
+        painter.setBrush(Qt::NoBrush);
+        QImage customFile = fileImage.scaled(previewSize * BrushProperties.Size, previewSize * BrushProperties.Size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const int targetX = previewSize / 2 * (1.0f - BrushProperties.Size);
+        painter.drawImage(targetX, targetX, customFile);
+        painter.setCompositionMode(QPainter::CompositionMode_Multiply);
+        painter.fillRect(targetX, targetX, customFile.width(), customFile.height(), BrushProperties.Color);
+    }
+    const QSize smallSize(previewSize * (1.01f - BrushProperties.Smoothness), previewSize * (1.01f - BrushProperties.Smoothness));
+    const QImage smallImage = brushPreview.scaled(smallSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    return smallImage.scaled(previewSize, previewSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+}
+
+QImage BrushPreviewWidget::calculateBrushNormalPreview(){
+    const int previewSize = 128;
+    QImage normalBrushPreview(previewSize, previewSize, QImage::Format_RGBA8888_Premultiplied);
+    normalBrushPreview.fill(Qt::transparent);
+
+    for (int x = 0; x < previewSize; x++) {
+        for (int y = 0; y < previewSize; y++) {
+            float nx = ((float)x-64.0f)/128.0f;
+            float ny = ((float)y-64.0f)/128.0f;
+
+            const float distance = sqrtf(nx * nx + ny * ny);
+            if (distance > 0.5f) {
+                continue;
+            }
+
+            const float nz = sqrtf(1.0f - (nx * nx + ny * ny));
+
+            const int r = (nx + 1.0f) * 0.5f * 255;
+            const int g = (ny + 1.0f) * 0.5f * 255;
+            const int b = (nz + 1.0f) * 0.5f * 255;
+
+            normalBrushPreview.setPixelColor(x, y, QColor(r, g, b));
+        }
+    }
+
+    QImage brushPreview(previewSize, previewSize, QImage::Format_RGBA8888_Premultiplied);
     brushPreview.fill(Qt::transparent);
     QPainter painter(&brushPreview);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.setPen(Qt::NoPen);
-    const int brushPreviewSize = 128;
-    if (fileImage.isNull()) {
-        painter.setBrush(BrushProperties.Color);
-        painter.drawEllipse(brushPreviewSize / 2 * (1.0f - BrushProperties.Size), brushPreviewSize / 2 * (1.0f - BrushProperties.Size), brushPreviewSize * BrushProperties.Size, brushPreviewSize * BrushProperties.Size);
-    } else {
-        painter.setBrush(Qt::NoBrush);
-        QImage customFile = fileImage.scaled(brushPreviewSize * BrushProperties.Size, brushPreviewSize * BrushProperties.Size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        const int targetX = brushPreviewSize / 2 * (1.0f - BrushProperties.Size);
-        const int targetY = brushPreviewSize / 2 * (1.0f - BrushProperties.Size);
-        painter.drawImage(targetX, targetY, customFile);
-        painter.setCompositionMode(QPainter::CompositionMode_Multiply);
-        painter.fillRect(targetX, targetY, customFile.width(), customFile.height(), BrushProperties.Color);
-    }
-    const QSize smallSize(brushPreviewSize * (1.01f - BrushProperties.Smoothness), brushPreviewSize * (1.01f - BrushProperties.Smoothness));
-    const QImage smallImage = brushPreview.scaled(smallSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    return smallImage.scaled(previewSize, previewSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    painter.setBrush(Qt::NoBrush);
+
+    const QSize smallSize(previewSize * BrushProperties.Size, previewSize * BrushProperties.Size);
+    QImage smallImage(smallSize, QImage::Format_RGBA8888_Premultiplied);
+
+    smallImage = normalBrushPreview.scaled(smallSize);
+    const int targetX = previewSize / 2 * (1.0f - BrushProperties.Size);
+    const int targetY = previewSize / 2 * (1.0f - BrushProperties.Size);
+    painter.drawImage(targetX, targetY, smallImage);
+
+    normalBrushPreview = brushPreview.scaled(previewSize, previewSize);
+
+    return normalBrushPreview;
 }
 
 BrushWidget::BrushWidget(QWidget* parent) :
@@ -665,10 +748,25 @@ void BrushWidget::InitializeBrushImage() {
     emit BrushChanged(brushPreviewWidget.BrushImage);
 }
 
+void BrushWidget::SetColorPalette(const RenderMode renderMode) {
+    currentRenderMode = renderMode;
+    ColorPicker::GetInstance().SetColorPalette();
+}
+
+void BrushWidget::SetNormaPalette(const RenderMode renderMode) {
+    currentRenderMode = renderMode;
+    ColorPicker::GetInstance().SetNormaPalette();
+    brushPreviewWidget.UpdatePreview(renderMode);
+}
+
+QImage BrushWidget::GetBrushImage(){
+    return brushPreviewWidget.BrushImage;
+}
+
 void BrushWidget::onValueChanged(double value, double maximum){
     printf("onSmoothnessChanged\n");
     brushPreviewWidget.BrushProperties.Smoothness = value;
-    brushPreviewWidget.UpdatePreview();
+    brushPreviewWidget.UpdatePreview(currentRenderMode);
     const QImage previewImage = brushPreviewWidget.BrushImage;
 
     emit BrushChanged(previewImage);
@@ -686,7 +784,7 @@ void BrushWidget::onColorChanged(QColor newColor){
 void BrushWidget::onSizeChanged(double value, double maximum) {
     printf("onSizeChanged\n");
     brushPreviewWidget.BrushProperties.Size = value;
-    brushPreviewWidget.UpdatePreview();
+    brushPreviewWidget.UpdatePreview(currentRenderMode);
     const QImage previewImage = brushPreviewWidget.BrushImage;
 
     emit BrushChanged(previewImage);

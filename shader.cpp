@@ -31,11 +31,12 @@ void Shader::CreateProgram(const char* vertexShaderSource, const char* fragmentS
     GLint success = GL_FALSE;
     glGetShaderiv(vertexShader, GL_COMPILE_STATUS, &success);
     if(!success){
-        GLint logLength;
+        GLint logLength = 0;
         glGetShaderiv(vertexShader, GL_INFO_LOG_LENGTH, &logLength);
         char* infoLog = new char[logLength];
         glGetShaderInfoLog(vertexShader, logLength, NULL, infoLog);
         printf("vertex: %s\n", infoLog);
+        delete infoLog;
     }
 
     fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
@@ -101,11 +102,11 @@ void Shader::AddAttribute(const float* values, const int size, const char* name,
     attributes.push_back(newBuffer);
 }
 
-void Shader::AddUniform(const float* values, const int size, const char* name, const GLboolean transpose){
+void Shader::AddUniform(const float* values, const int size, const char* name, const GLboolean transpose, const int elements){
     const GLuint uniformLocation = glGetUniformLocation(programIndex, name);
-    printf("uniformLocation %s: %d\n", name, uniformLocation);
 
     if(size == 1 && values == nullptr){
+        printf("uniformLocation: %u\n", uniformLocation);
         glUniform1i(uniformLocation, uniforms.size());
         uniformSamplers.push_back(uniformLocation);
     }else if(size == 1 && values != nullptr){
@@ -113,13 +114,13 @@ void Shader::AddUniform(const float* values, const int size, const char* name, c
     }else if(size == 2){
         glUniform2fv(uniformLocation, 1, &values[0]);
     }else if(size == 3){
-        glUniform3fv(uniformLocation, 1, &values[0]);
+        glUniform3fv(uniformLocation, elements, &values[0]);
     }else if(size == 16){
         glUniformMatrix4fv(uniformLocation, 1, transpose, &values[0]);
     }
 
     uniforms.push_back(uniformLocation);
-    printf("AddUniform\n");
+    printf("AddUniform %s: %i\n", name, uniformLocation);
 }
 
 GLuint Shader::AddSharedRenderTexture(const int width, const int height, const int sharedRenderTexturesSize) {
@@ -127,9 +128,13 @@ GLuint Shader::AddSharedRenderTexture(const int width, const int height, const i
     glGenTextures(1, &newRenderTexture);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, newRenderTexture);
+#if defined(__EMSCRIPTEN__)
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+#else
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+#endif
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
@@ -151,7 +156,7 @@ GLuint Shader::AddDepthTexture(const int width, const int height) {
 
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
 
-    printf("depth buffer attached to framebuffer\n");
+    printf("depth buffer attached to framebuffer: %i\n", newDepthTexture);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, newDepthTexture, 0);
 
     //sharedRenderTextures.push_back(newDepthTexture);
@@ -197,6 +202,25 @@ void Shader::ChangeUniform(const int index, const float* values, const int size,
     }
 }
 
+void Shader::ChangeUniform(const char name[], const float* values, const int size, const GLboolean transpose){
+    const GLuint uniformLocation = glGetUniformLocation(programIndex, name);
+    printf("name: %s uniformLocation: %i\n", name, uniformLocation);
+    printf("values: %f %f %f\n", values[0], values[1], values[2]);
+
+    if(size == 1 && values == nullptr){
+        // this needs to be changed
+        glUniform1i(uniformLocation, 0);
+    }else if(size == 1 && values != nullptr){
+        glUniform1fv(uniformLocation, 1, values);
+    }else if(size == 2){
+        glUniform2fv(uniformLocation, 1, &values[0]);
+    }else if(size == 3){
+        glUniform3fv(uniformLocation, 1, &values[0]);
+    }else if(size == 16){
+        glUniformMatrix4fv(uniformLocation, 1, transpose, &values[0]);
+    }
+}
+
 void Shader::BindVAO(){
     glBindVertexArray(vao);
 }
@@ -209,7 +233,7 @@ void Shader::BindTextures() {
         glBindTexture(GL_TEXTURE_2D, textureId);
         const GLint uniformLocation = uniformSamplers[counter];
         glUniform1i(uniformLocation, counter);
-        printf("sharedTextureID: %i uniformLocation: %i texture: %i\n", textureId, uniformLocation, GL_TEXTURE0 + counter);
+        printf("bind textureID: %i uniformLocation: %i texture: %i\n", textureId, uniformLocation, GL_TEXTURE0 + counter);
     }
 }
 
@@ -221,6 +245,6 @@ void Shader::BindSharedTextures(const std::vector<GLuint>& sharedTextures) {
         glBindTexture(GL_TEXTURE_2D, textureId);
         const GLint uniformLocation = uniformSamplers[counter];
         glUniform1i(uniformLocation, counter);
-        printf("sharedTextureID: %i uniformLocation: %i texture: %i\n", textureId, uniformLocation, GL_TEXTURE0 + counter);
+        printf("bind sharedTextureID: %i uniformLocation: %i texture: %i\n", textureId, uniformLocation, GL_TEXTURE0 + counter);
     }
 }
