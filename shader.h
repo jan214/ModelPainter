@@ -28,7 +28,7 @@ public:
     // adds an attribute to be useable in the shader
     void AddAttribute(const float* values, const int size, const char* name, const int stride);
     // adds a uniform to be useable in the shader
-    void AddUniform(const float* values, const int size, const char* name, const GLboolean transpose);
+    void AddUniform(const float* values, const int size, const char* name, const GLboolean transpose, const int elements = 1);
     // creates a texture, attaches it to the color attachment of the current bound framebuffer and returns the GL id
     GLuint AddSharedRenderTexture(const int width, const int height, const int sharedRenderTextureSize);
     // creates a depth texture, attaches it to the depth attachment of the current bound framebuffer and returns the GL id
@@ -38,6 +38,7 @@ public:
     void ChangeAttribute(const int buffer, const float* values, const int size, const char* name, const int stride);
     // changes the values of an uniform
     void ChangeUniform(const int index, const float* values, const int size, const GLboolean transpose);
+    void ChangeUniform(const char name[], const float* values, const int size, const GLboolean transpose);
 
     // binds the vertex array object of this shader
     void BindVAO();

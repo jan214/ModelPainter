@@ -11,6 +11,7 @@
 #include <QFileDialog>
 #include <QTextStream>
 #include <QBuffer>
+#include <QToolBar>
 
 #include "openglwidget.h"
 #include "dockwidget.h"
@@ -19,6 +20,7 @@
 #include "brushwidget.h"
 #include "contactdialog.h"
 #include "modelloader.h"
+#include "enumtypes.h"
 
 int main(int argc, char **argv)
 {
@@ -42,56 +44,79 @@ int main(int argc, char **argv)
     defaultFormat.setOption(QSurfaceFormat::DeprecatedFunctions);
     defaultFormat.setDepthBufferSize(24);
     defaultFormat.setStencilBufferSize(8);
+    defaultFormat.setColorSpace(QSurfaceFormat::sRGBColorSpace);
 
     QSurfaceFormat::setDefaultFormat(defaultFormat);
 
-    QApplication application(argc, argv);
+    const std::unique_ptr<QApplication> application = std::make_unique<QApplication>(argc, argv);
 
-    QScreen* const screen = QGuiApplication::primaryScreen();
+    const QScreen* const screen = QGuiApplication::primaryScreen();
 
-    QMainWindow window;
+    const std::unique_ptr<QMainWindow> window = std::make_unique<QMainWindow>();
     const float relationWindowSize = 0.7f;
-    window.resize(screen->size().width() * relationWindowSize, screen->size().height() * relationWindowSize);
+    window->resize(screen->size().width() * relationWindowSize, screen->size().height() * relationWindowSize);
 
     QFile qssFile(":/styles/style.qss");
     if (qssFile.open(QFile::ReadOnly | QFile::Text)) {
         printf("qssFile open\n");
         QString qssFileText = QString::fromUtf8(qssFile.readAll());
-        application.setStyleSheet(qssFileText);
+        application->setStyleSheet(qssFileText);
         qssFile.close();
     }
 
     // this line needs to be moved once this architecture is better
     GLuint baseColorTexture;
+    GLuint baseNormalTexture;
+    GLuint baseHeightTexture;
+    RenderMode renderMode = RenderMode::PBR;
 
-    OpenGLWidget openGLWidget(baseColorTexture, &window);
+    OpenGLWidget* const openGLWidget = new OpenGLWidget(renderMode, baseColorTexture, baseNormalTexture, baseHeightTexture, window.get());
 
-    DockWidget brushDockWidget(&window);
+    DockWidget brushDockWidget(window.get());
 
     brushDockWidget.setWindowTitle("Brush Configuration");
-    BrushWidget brushWidget(&brushDockWidget);
+    const std::unique_ptr<BrushWidget> brushWidget = std::make_unique<BrushWidget>(&brushDockWidget);
 
-    QObject::connect(&brushWidget, &BrushWidget::BrushChanged, &openGLWidget, &OpenGLWidget::OnBrushChanged, Qt::QueuedConnection);
-    brushWidget.InitializeBrushImage();
+    QObject::connect(brushWidget.get(), &BrushWidget::BrushChanged, openGLWidget, &OpenGLWidget::OnBrushChanged, Qt::QueuedConnection);
+    brushWidget->InitializeBrushImage();
 
-    brushDockWidget.setWidget(&brushWidget);
-    window.addDockWidget(Qt::RightDockWidgetArea, &brushDockWidget);
+    brushDockWidget.setWidget(brushWidget.get());
+    window->addDockWidget(Qt::RightDockWidgetArea, &brushDockWidget);
 
-    DockWidget graphicsViewDockWidget(&window);
+    DockWidget graphicsViewDockWidget(window.get());
     graphicsViewDockWidget.setWindowTitle("Graphics View");
     QWidget graphicsViewWrapperWidget(&graphicsViewDockWidget);
     QVBoxLayout graphicsViewWrapperLayout(&graphicsViewWrapperWidget);
-    GraphicsView graphicsView(baseColorTexture, &graphicsViewWrapperWidget);
-    graphicsViewWrapperLayout.addWidget(&graphicsView);
+    const std::unique_ptr<GraphicsView> graphicsView = std::make_unique<GraphicsView>(renderMode, baseColorTexture, baseNormalTexture, baseHeightTexture, &graphicsViewWrapperWidget);
+    graphicsViewWrapperLayout.addWidget(graphicsView.get());
 
-    QObject::connect(&openGLWidget, &OpenGLWidget::DrawChanged, graphicsView.viewport(), qOverload<>(&QWidget::update));
-    QObject::connect(&graphicsView, &GraphicsView::drawChanged, &openGLWidget, &OpenGLWidget::OnDrawChanged, Qt::QueuedConnection);
+    QObject::connect(openGLWidget, &OpenGLWidget::DrawChanged, graphicsView->viewport(), qOverload<>(&QWidget::update));
+    QObject::connect(graphicsView.get(), &GraphicsView::drawChanged, openGLWidget, &OpenGLWidget::OnDrawChanged, Qt::QueuedConnection);
 
     graphicsViewDockWidget.setWidget(&graphicsViewWrapperWidget);
-    window.addDockWidget(Qt::RightDockWidgetArea, &graphicsViewDockWidget);
+    window->addDockWidget(Qt::RightDockWidgetArea, &graphicsViewDockWidget);
+
+    QAction* renderModeShortcut = new QAction(window.get());
+    renderModeShortcut->setShortcut(QKeySequence(Qt::Key_M));
+    renderModeShortcut->setShortcutContext(Qt::ApplicationShortcut);
+    QObject::connect(renderModeShortcut, &QAction::triggered, [&renderMode, &openGLWidget, &graphicsView, &brushWidget]() {
+        renderMode++;
+
+        if (renderMode == RenderMode::PBR) {
+            brushWidget->SetColorPalette(RenderMode::PBR);
+        } else if (renderMode == RenderMode::Albedo) {
+            brushWidget->SetColorPalette(RenderMode::Albedo);
+        } else if (renderMode == RenderMode::Normal) {
+            brushWidget->SetNormaPalette(RenderMode::Normal);
+            openGLWidget->OnBrushChanged(brushWidget->GetBrushImage());
+        }
+        openGLWidget->update();
+        graphicsView->viewport()->update();
+    });
+    window->addAction(renderModeShortcut);
 
     // main window menu bar actions should be moved into custom QMainWindow class when created
-    QMenu* fileMenu = window.menuBar()->addMenu("File");
+    QMenu* const fileMenu = window->menuBar()->addMenu("File");
     QAction* const loadModelAction = fileMenu->addAction("Load Model...");
     QObject::connect(loadModelAction, &QAction::triggered, [&window]() {
         auto fileContentReady = [](const QString& fileName, const QByteArray& fileContent) {
@@ -102,12 +127,12 @@ int main(int argc, char **argv)
             }
             };
 
-        QFileDialog::getOpenFileContent("Model Files(*.obj *.fbx);; All Files(*)", fileContentReady, &window);
+        QFileDialog::getOpenFileContent("Model Files(*.obj *.fbx);; All Files(*)", fileContentReady, window.get());
     });
 
     QAction* const exportTextureAction = fileMenu->addAction("Export Texture...");
     QObject::connect(exportTextureAction, &QAction::triggered, [&graphicsView]() {
-        QByteArray textureByteArray = graphicsView.GetBaseColorTexture();
+        QByteArray textureByteArray = graphicsView->GetBaseColorTexture();
         QByteArray newByteArray;
         QImage saveImage(reinterpret_cast<const uchar*>(textureByteArray.constData()), 512, 512, QImage::Format_RGBA8888);
         QBuffer buffer(&newByteArray);
@@ -119,12 +144,33 @@ int main(int argc, char **argv)
         QFileDialog::saveFileContent(newByteArray, "texture");
     });
 
-    QMenu* helpMenu = window.menuBar()->addMenu("Help");
-    QAction* const testAction2 = helpMenu->addAction("Contact");
-    QObject::connect(testAction2, &QAction::triggered, []() { ContactDialog::GetInstance().show(); });
+    QMenu* const windowsMenu = window->menuBar()->addMenu("Windows");
+    QAction* const brushDockWidgetVisibleAction = windowsMenu->addAction("Brush Widget");
+    brushDockWidgetVisibleAction->setCheckable(true);
+    brushDockWidgetVisibleAction->setChecked(true);
+    QObject::connect(brushDockWidgetVisibleAction, &QAction::toggled, [&brushDockWidget](const bool checked) { brushDockWidget.setVisible(!brushDockWidget.isVisible()); });
 
-    window.setCentralWidget(&openGLWidget);
-    window.show();
+    QAction* const graphicsViewDockWidgetVisibleAction = windowsMenu->addAction("Graphics View");
+    graphicsViewDockWidgetVisibleAction->setCheckable(true);
+    graphicsViewDockWidgetVisibleAction->setChecked(true);
+    QObject::connect(graphicsViewDockWidgetVisibleAction, &QAction::toggled, [&graphicsViewDockWidget](const bool checked) { graphicsViewDockWidget.setVisible(!graphicsViewDockWidget.isVisible()); });
 
-    return application.exec();
+    QMenu* const viewMenu = window->menuBar()->addMenu("View");
+    QAction* const viewPBRAction = viewMenu->addAction("PBR");
+    QObject::connect(viewPBRAction, &QAction::triggered, [&renderMode,&openGLWidget,&graphicsView](){ renderMode = RenderMode::PBR; openGLWidget->update(); graphicsView->viewport()->update();});
+    QAction* const viewAlbedoAction = viewMenu->addAction("Albedo");
+    QObject::connect(viewAlbedoAction, &QAction::triggered, [&renderMode,&openGLWidget,&graphicsView](){ renderMode = RenderMode::Albedo; openGLWidget->update(); graphicsView->viewport()->update();});
+    QAction* const viewNormalAction = viewMenu->addAction("Normal");
+    QObject::connect(viewNormalAction, &QAction::triggered, [&renderMode,&openGLWidget,&graphicsView](){ renderMode = RenderMode::Normal; openGLWidget->update(); graphicsView->viewport()->update();});
+    QAction* const viewHeightAction = viewMenu->addAction("Height");
+    QObject::connect(viewHeightAction, &QAction::triggered, [&renderMode,&openGLWidget,&graphicsView](){ renderMode = RenderMode::Height; openGLWidget->update(); graphicsView->viewport()->update();});
+
+    QMenu* const helpMenu = window->menuBar()->addMenu("Help");
+    QAction* const contactAction = helpMenu->addAction("Contact");
+    QObject::connect(contactAction, &QAction::triggered, []() { ContactDialog::GetInstance().show(); });
+
+    window->setCentralWidget(openGLWidget);
+    window->show();
+
+    return application->exec();
 }

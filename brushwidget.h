@@ -18,6 +18,8 @@
 #include <QOpenGLFunctions_3_0>
 #endif
 
+#include "enumtypes.h"
+
 // SliderWidget holds a name label, qslider and qspinbox in a horizontal layout
 class SliderWidget : public QWidget{
     Q_OBJECT
@@ -82,6 +84,10 @@ public:
 
     ColorPicker(const ColorPicker&) = delete;
     ColorPicker& operator=(const ColorPicker&) = delete;
+
+    void SetColorPalette();
+    void SetNormaPalette();
+
 signals:
     void colorChanged(QColor newColor);
 
@@ -101,6 +107,7 @@ protected:
     QVBoxLayout mainLayout;
 
     QImage colorPaletteImage;               // the image shown in the color picker to pick a color
+    QImage normalPaletteImage;              // the image shown in the color picker to pick a normal color
     QLabel colorPaletteWrapper;             // holds the colorPaletteImage
     QWidget colorSliderWrapper;             // holds the red, green and blue sliders
     QVBoxLayout colorSliderWrapperLayout;   // the layout for the image and the slider wrapper
@@ -134,7 +141,7 @@ public:
     BrushPreviewWidget(QWidget* parent = nullptr);
     ~BrushPreviewWidget();
 
-    void UpdatePreview(); // recalculates and sets the image in the label
+    void UpdatePreview(const RenderMode renderMode); // recalculates and sets the image in the label
     void ClearPreview();  // clears the file that was used for the brush, when clicking the x button for example
 
     struct {
@@ -149,7 +156,8 @@ protected:
     // used for loading image files that were dropped into the file label and clearing the image file when the x button was pressed
     virtual bool eventFilter(QObject* watched, QEvent* event) override;
 
-    QImage calculateBrushPreview(); // recalculates the brush preview based on the current brush properties
+    QImage calculateBrushPreview();         // recalculates the brush preview based on the current brush properties
+    QImage calculateBrushNormalPreview();   // recalculates the brush preview for the normal brush
 
     QHBoxLayout mainLayout;
     QLabel brushPreview;        // shows an image of the brush
@@ -168,6 +176,10 @@ public:
 
     void InitializeBrushImage();
 
+    void SetColorPalette(const RenderMode renderMode);
+    void SetNormaPalette(const RenderMode renderMode);
+    QImage GetBrushImage();
+
 signals:
     void BrushChanged(const QImage& brushTexture);
 
@@ -185,6 +197,7 @@ protected:
     ColorPickerWidget colorPickerWidget;
     SliderWidget smoothnessSlider;
     SliderWidget sizeSlider;
+    RenderMode currentRenderMode;
 };
 
 #endif // BRUSHWIDGET_H

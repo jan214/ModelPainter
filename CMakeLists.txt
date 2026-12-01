@@ -33,6 +33,8 @@ set(SOURCES
         contactdialog.h
         modelloader.h
         modelloader.cpp
+        enumtypes.cpp
+        enumtypes.h
         Resources.qrc)
 
 qt_add_executable(ModelPainter ${SOURCES})
